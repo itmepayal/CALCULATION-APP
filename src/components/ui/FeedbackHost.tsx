@@ -1,0 +1,594 @@
+import React, { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import Animated, { FadeIn, FadeInDown, FadeOut } from "react-native-reanimated";
+import { Ionicons } from "@expo/vector-icons";
+import {
+  BorderWidth,
+  ControlHeight,
+  Radius,
+  Shadows,
+  Spacing,
+} from "@/constants/calc-theme";
+import { FontFamily } from "@/constants/typography";
+import { useAppTheme } from "@/context/ThemeContext";
+
+/* -------------------------------------------------------------------------- */
+/*                                   TYPES                                    */
+/* -------------------------------------------------------------------------- */
+
+export type AlertType = "success" | "error" | "warning" | "info" | "neutral";
+export type ToastType = "success" | "error" | "warning" | "info" | "loading";
+export type FeedbackTone = "error" | "warning" | "success" | "info";
+
+export function InlineFeedback({
+  message,
+  tone = "error",
+}: {
+  message: string;
+  tone?: FeedbackTone;
+}) {
+  const { theme } = useAppTheme();
+  const color = tone === "error" ? theme.error : tone === "warning" ? theme.warning : tone === "success" ? theme.success : theme.info;
+  const icon = tone === "error" ? "alert-circle-outline" : tone === "warning" ? "warning-outline" : tone === "success" ? "checkmark-circle-outline" : "information-circle-outline";
+  return (
+    <View accessibilityRole="alert" style={[styles.inlineFeedback, { backgroundColor: tintColor(color, theme.isDark ? 0.11 : 0.07), borderColor: tintColor(color, theme.isDark ? 0.28 : 0.2) }]}>
+      <Ionicons name={icon} size={16} color={color} />
+      <Text style={[styles.inlineFeedbackText, { color }]}>{message}</Text>
+    </View>
+  );
+}
+
+export function FieldValidationError({ message }: { message: string }) {
+  return <InlineFeedback message={message} tone="error" />;
+}
+
+export function FormErrorMessage({ message }: { message: string }) {
+  return <InlineFeedback message={message} tone="error" />;
+}
+
+export function ApiErrorMessage({ message }: { message: string }) {
+  return <InlineFeedback message={message} tone="error" />;
+}
+
+export function NetworkErrorMessage({ message }: { message: string }) {
+  return <InlineFeedback message={message} tone="warning" />;
+}
+
+export function SuccessMessage({ message }: { message: string }) {
+  return <InlineFeedback message={message} tone="success" />;
+}
+
+export function WarningMessage({ message }: { message: string }) {
+  return <InlineFeedback message={message} tone="warning" />;
+}
+
+function tintColor(color: string, opacity: number) {
+  const match = /^#([\da-f]{6})$/i.exec(color);
+  if (!match) return color;
+  const value = Number.parseInt(match[1], 16);
+  return `rgba(${value >> 16}, ${(value >> 8) & 255}, ${value & 255}, ${opacity})`;
+}
+
+export interface AlertOptions {
+  type?: AlertType;
+  title: string;
+  message: string;
+  confirmText?: string;
+  cancelText?: string;
+  destructive?: boolean;
+  onConfirm?: () => void;
+  onCancel?: () => void;
+}
+
+export interface ToastOptions {
+  type?: ToastType;
+  message: string;
+  durationMs?: number;
+  position?: "top" | "bottom";
+  actionLabel?: string;
+  onAction?: () => void;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                           IMPERATIVE EVENT BUS                             */
+/* -------------------------------------------------------------------------- */
+
+type AlertListener = (opts: AlertOptions | null) => void;
+type ToastListener = (opts: ToastOptions | null) => void;
+
+let alertListener: AlertListener | null = null;
+let toastListener: ToastListener | null = null;
+
+export const AppAlert = {
+  show(opts: Omit<AlertOptions, "cancelText">) {
+    alertListener?.({ ...opts });
+  },
+  confirm(opts: AlertOptions) {
+    alertListener?.({
+      type: opts.type ?? "warning",
+      confirmText: opts.confirmText ?? "Confirm",
+      cancelText: opts.cancelText ?? "Cancel",
+      ...opts,
+    });
+  },
+  dismiss() {
+    alertListener?.(null);
+  },
+};
+
+export const AppToast = {
+  show(opts: ToastOptions) {
+    toastListener?.(opts);
+  },
+  success(message: string, actionLabel?: string, onAction?: () => void) {
+    toastListener?.({ type: "success", message, actionLabel, onAction });
+  },
+  error(message: string) {
+    toastListener?.({ type: "error", message });
+  },
+  warning(message: string) {
+    toastListener?.({ type: "warning", message });
+  },
+  info(message: string) {
+    toastListener?.({ type: "info", message });
+  },
+  loading(message: string) {
+    toastListener?.({ type: "loading", message, durationMs: 4000 });
+  },
+  dismiss() {
+    toastListener?.(null);
+  },
+};
+
+/* -------------------------------------------------------------------------- */
+/*                         REUSABLE MODAL & BOTTOM SHEET                      */
+/* -------------------------------------------------------------------------- */
+
+export function ThemedModal({
+  visible,
+  onClose,
+  children,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const { theme } = useAppTheme();
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      <Pressable
+        style={[styles.centerBackdrop, { backgroundColor: theme.overlay }]}
+        onPress={onClose}
+      >
+        <Pressable
+          onPress={(e) => e.stopPropagation()}
+          style={[
+            styles.modalCard,
+            {
+              backgroundColor: theme.modalBackground,
+              borderColor: theme.border,
+            },
+            !theme.isDark && Shadows.card,
+          ]}
+        >
+          <ScrollView
+            bounces={false}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.modalScroll}
+          >
+            {children}
+          </ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+export function ThemedBottomSheet({
+  visible,
+  onClose,
+  title,
+  children,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  title?: string;
+  children: React.ReactNode;
+}) {
+  const { theme } = useAppTheme();
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      <Pressable
+        style={[styles.sheetBackdrop, { backgroundColor: theme.overlay }]}
+        onPress={onClose}
+      >
+        <Pressable
+          onPress={(e) => e.stopPropagation()}
+          style={[
+            styles.sheetCard,
+            {
+              backgroundColor: theme.modalBackground,
+              borderColor: theme.border,
+            },
+            !theme.isDark && Shadows.card,
+          ]}
+        >
+          <View
+            style={[styles.sheetHandle, { backgroundColor: theme.border }]}
+          />
+          {title ? (
+            <Text
+              style={[styles.sheetTitle, { color: theme.textSecondary }]}
+              numberOfLines={1}
+            >
+              {title}
+            </Text>
+          ) : null}
+          {children}
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                               FEEDBACK HOST                                */
+/* -------------------------------------------------------------------------- */
+
+export function FeedbackHost() {
+  const { accent, accentText, theme } = useAppTheme();
+  const [alertState, setAlertState] = useState<AlertOptions | null>(null);
+  const [toastState, setToastState] = useState<ToastOptions | null>(null);
+
+  useEffect(() => {
+    alertListener = setAlertState;
+    toastListener = setToastState;
+    return () => {
+      alertListener = null;
+      toastListener = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!toastState) return;
+    const timer = setTimeout(
+      () => setToastState(null),
+      toastState.durationMs ?? 2400,
+    );
+    return () => clearTimeout(timer);
+  }, [toastState]);
+
+  const getAlertMeta = (type: AlertType = "info") => {
+    switch (type) {
+      case "success":
+        return { icon: "checkmark-circle" as const, color: theme.success };
+      case "error":
+        return { icon: "close-circle" as const, color: theme.error };
+      case "warning":
+        return { icon: "alert-circle" as const, color: theme.warning };
+      case "neutral":
+        return { icon: "information-circle" as const, color: theme.textSecondary };
+      default:
+        return { icon: "information-circle" as const, color: accent };
+    }
+  };
+
+  const getToastMeta = (type: ToastType = "info") => {
+    switch (type) {
+      case "success":
+        return { icon: "checkmark-circle" as const, color: theme.success };
+      case "error":
+        return { icon: "close-circle" as const, color: theme.error };
+      case "warning":
+        return { icon: "alert-circle" as const, color: theme.warning };
+      default:
+        return { icon: "sparkles" as const, color: accent };
+    }
+  };
+
+  const alertMeta = getAlertMeta(alertState?.type);
+  const toastMeta = getToastMeta(toastState?.type);
+
+  return (
+    <>
+      {/* Global Alert / Confirmation Dialog */}
+      <ThemedModal
+        visible={alertState !== null}
+        onClose={() => {
+          alertState?.onCancel?.();
+          setAlertState(null);
+        }}
+      >
+        {alertState && (
+          <Animated.View entering={FadeIn.duration(150)} style={styles.alertWrap}>
+            <View
+              style={[
+                styles.alertIconBadge,
+                { backgroundColor: theme.cardSecondary, borderColor: theme.border },
+              ]}
+            >
+              <Ionicons name={alertMeta.icon} size={28} color={alertMeta.color} />
+            </View>
+
+            <Text style={[styles.alertTitle, { color: theme.textPrimary }]}>
+              {alertState.title}
+            </Text>
+            <Text style={[styles.alertMessage, { color: theme.textSecondary }]}>
+              {alertState.message}
+            </Text>
+
+            <View style={styles.alertActions}>
+              {alertState.cancelText ? (
+                <Pressable
+                  onPress={() => {
+                    alertState.onCancel?.();
+                    setAlertState(null);
+                  }}
+                  style={[
+                    styles.alertBtn,
+                    {
+                      backgroundColor: theme.buttonSecondary,
+                      borderColor: theme.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[styles.alertBtnText, { color: theme.textPrimary }]}
+                  >
+                    {alertState.cancelText}
+                  </Text>
+                </Pressable>
+              ) : null}
+
+              <Pressable
+                onPress={() => {
+                  const cb = alertState.onConfirm;
+                  setAlertState(null);
+                  cb?.();
+                }}
+                style={[
+                  styles.alertBtn,
+                  {
+                    backgroundColor: alertState.destructive
+                      ? theme.error
+                      : accent,
+                    borderColor: alertState.destructive ? theme.error : accent,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.alertBtnText,
+                    {
+                      color: alertState.destructive
+                        ? theme.switchThumb
+                        : accentText,
+                    },
+                  ]}
+                >
+                  {alertState.confirmText ?? "OK"}
+                </Text>
+              </Pressable>
+            </View>
+          </Animated.View>
+        )}
+      </ThemedModal>
+
+      {/* Global Toast / Snackbar */}
+      {toastState && (
+        <Animated.View
+          entering={FadeInDown.duration(180)}
+          exiting={FadeOut.duration(150)}
+          pointerEvents="box-none"
+          style={[
+            styles.toastWrap,
+            toastState.position === "top" ? styles.toastTop : styles.toastBottom,
+          ]}
+        >
+          <View
+            style={[
+              styles.toastCard,
+              {
+                backgroundColor: theme.surfaceElevated,
+                borderColor: theme.border,
+              },
+              !theme.isDark && Shadows.card,
+            ]}
+          >
+            {toastState.type === "loading" ? (
+              <ActivityIndicator size="small" color={accent} />
+            ) : (
+              <Ionicons
+                name={toastMeta.icon}
+                size={19}
+                color={toastMeta.color}
+              />
+            )}
+            <Text
+              style={[styles.toastText, { color: theme.textPrimary }]}
+              numberOfLines={2}
+            >
+              {toastState.message}
+            </Text>
+            {toastState.actionLabel ? (
+              <Pressable
+                onPress={() => {
+                  toastState.onAction?.();
+                  setToastState(null);
+                }}
+                hitSlop={8}
+              >
+                <Text style={[styles.toastAction, { color: accent }]}>
+                  {toastState.actionLabel}
+                </Text>
+              </Pressable>
+            ) : (
+              <Pressable onPress={() => setToastState(null)} hitSlop={8}>
+                <Ionicons name="close" size={16} color={theme.textMuted} />
+              </Pressable>
+            )}
+          </View>
+        </Animated.View>
+      )}
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  inlineFeedback: {
+    marginTop: 6,
+    marginBottom: 4,
+    minHeight: 36,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderWidth: BorderWidth.hairline,
+    borderRadius: Radius.sm,
+  },
+  inlineFeedbackText: {
+    flex: 1,
+    fontFamily: FontFamily.medium,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  centerBackdrop: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: Spacing.xl,
+  },
+  modalCard: {
+    width: "100%",
+    maxWidth: 380,
+    maxHeight: "82%",
+    borderRadius: Radius.xl,
+    borderWidth: BorderWidth.hairline,
+    padding: Spacing.xl,
+  },
+  modalScroll: {
+    flexGrow: 1,
+  },
+  sheetBackdrop: {
+    flex: 1,
+    justifyContent: "flex-end",
+  },
+  sheetCard: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderWidth: BorderWidth.hairline,
+    paddingHorizontal: Spacing.xl,
+    paddingTop: 10,
+    paddingBottom: 28,
+    gap: 4,
+  },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: "center",
+    marginBottom: 10,
+  },
+  sheetTitle: {
+    fontFamily: FontFamily.medium,
+    fontSize: 14,
+    marginBottom: 8,
+  },
+  alertWrap: {
+    alignItems: "center",
+    gap: 10,
+  },
+  alertIconBadge: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    borderWidth: BorderWidth.hairline,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  alertTitle: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 18,
+    textAlign: "center",
+  },
+  alertMessage: {
+    fontFamily: FontFamily.regular,
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: "center",
+  },
+  alertActions: {
+    flexDirection: "row",
+    gap: 10,
+    width: "100%",
+    marginTop: 8,
+  },
+  alertBtn: {
+    flex: 1,
+    minHeight: ControlHeight.segment,
+    borderRadius: Radius.md,
+    borderWidth: BorderWidth.hairline,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 12,
+  },
+  alertBtnText: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 14,
+  },
+  toastWrap: {
+    position: "absolute",
+    left: Spacing.lg,
+    right: Spacing.lg,
+    alignItems: "center",
+    zIndex: 200,
+  },
+  toastTop: {
+    top: 56,
+  },
+  toastBottom: {
+    bottom: 86,
+  },
+  toastCard: {
+    width: "100%",
+    maxWidth: 420,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderRadius: Radius.md,
+    borderWidth: BorderWidth.hairline,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  toastText: {
+    flex: 1,
+    fontFamily: FontFamily.medium,
+    fontSize: 13,
+  },
+  toastAction: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 13,
+  },
+});
