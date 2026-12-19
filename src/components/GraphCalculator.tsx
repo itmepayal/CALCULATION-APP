@@ -1,4 +1,5 @@
 import { AuroraHeaderBg } from "@/components/AuroraHeaderBg";
+import { AnimatedPressable } from "@/components/ui/AnimatedPressable";
 import { ScreenHeader, ThemedSegmentedControl } from "@/components/ui/CalcUI";
 import { IconButton } from "@/components/ui/Primitives";
 import { AppToast, FieldValidationError } from "@/components/ui/FeedbackHost";
@@ -415,43 +416,43 @@ export function GraphCalculator({ onNavigate }: Props) {
 
       {/* Zoom & Pan Controls */}
       <View style={styles.controlsRow}>
-        <Pressable
+        <AnimatedPressable
           onPress={() => setHalfSpan((s) => Math.max(1, Number((s * 0.7).toFixed(1))))}
           style={[styles.ctrlBtn, { backgroundColor: theme.card, borderColor: theme.border }]}
         >
           <Ionicons name="add" size={18} color={theme.text} />
-        </Pressable>
-        <Pressable
+        </AnimatedPressable>
+        <AnimatedPressable
           onPress={() => setHalfSpan((s) => Math.min(50, Number((s * 1.4).toFixed(1))))}
           style={[styles.ctrlBtn, { backgroundColor: theme.card, borderColor: theme.border }]}
         >
           <Ionicons name="remove" size={18} color={theme.text} />
-        </Pressable>
-        <Pressable
+        </AnimatedPressable>
+        <AnimatedPressable
           onPress={() => setXCenter((c) => c - halfSpan * 0.4)}
           style={[styles.ctrlBtn, { backgroundColor: theme.card, borderColor: theme.border }]}
         >
           <Ionicons name="arrow-back" size={16} color={theme.text} />
-        </Pressable>
-        <Pressable
+        </AnimatedPressable>
+        <AnimatedPressable
           onPress={() => setXCenter((c) => c + halfSpan * 0.4)}
           style={[styles.ctrlBtn, { backgroundColor: theme.card, borderColor: theme.border }]}
         >
           <Ionicons name="arrow-forward" size={16} color={theme.text} />
-        </Pressable>
-        <Pressable
+        </AnimatedPressable>
+        <AnimatedPressable
           onPress={() => setYCenter((c) => c + halfSpan * 0.4)}
           style={[styles.ctrlBtn, { backgroundColor: theme.card, borderColor: theme.border }]}
         >
           <Ionicons name="arrow-up" size={16} color={theme.text} />
-        </Pressable>
-        <Pressable
+        </AnimatedPressable>
+        <AnimatedPressable
           onPress={() => setYCenter((c) => c - halfSpan * 0.4)}
           style={[styles.ctrlBtn, { backgroundColor: theme.card, borderColor: theme.border }]}
         >
           <Ionicons name="arrow-down" size={16} color={theme.text} />
-        </Pressable>
-        <Pressable
+        </AnimatedPressable>
+        <AnimatedPressable
           onPress={() => {
             setXCenter(0);
             setYCenter(0);
@@ -461,7 +462,7 @@ export function GraphCalculator({ onNavigate }: Props) {
           style={[styles.ctrlBtn, { backgroundColor: theme.card, borderColor: theme.border }]}
         >
           <Ionicons name="refresh" size={16} color={accent} />
-        </Pressable>
+        </AnimatedPressable>
       </View>
 
       {/* Coordinate Inspector / Roots / Intersections */}
@@ -529,7 +530,7 @@ export function GraphCalculator({ onNavigate }: Props) {
               autoCorrect={false}
               style={[styles.fnInput, { color: theme.text }]}
             />
-            <Pressable
+            <AnimatedPressable
               onPress={() =>
                 setFunctions((prev) =>
                   prev.map((item) =>
@@ -546,16 +547,16 @@ export function GraphCalculator({ onNavigate }: Props) {
                 size={18}
                 color={theme.textSecondary}
               />
-            </Pressable>
+            </AnimatedPressable>
             {functions.length > 1 && (
-              <Pressable
+              <AnimatedPressable
                 onPress={() =>
                   setFunctions((prev) => prev.filter((item) => item.id !== fn.id))
                 }
                 hitSlop={8}
               >
                 <Ionicons name="trash-outline" size={17} color={theme.danger} />
-              </Pressable>
+              </AnimatedPressable>
             )}
           </View>
         );
@@ -579,7 +580,7 @@ export function GraphCalculator({ onNavigate }: Props) {
             },
           ]}
         />
-        <Pressable
+        <AnimatedPressable
           onPress={addFunction}
           style={[
             styles.addBtn,
@@ -588,7 +589,7 @@ export function GraphCalculator({ onNavigate }: Props) {
         >
           <Ionicons name="add" size={20} color={accent} />
           <Text style={[styles.addBtnText, { color: accent }]}>Add</Text>
-        </Pressable>
+        </AnimatedPressable>
       </View>
 
       {/* Graph History Chips */}
@@ -603,7 +604,7 @@ export function GraphCalculator({ onNavigate }: Props) {
             contentContainerStyle={styles.historyRow}
           >
             {history.map((item) => (
-              <Pressable
+              <AnimatedPressable
                 key={item}
                 onPress={() =>
                   setFunctions((prev) => [
@@ -619,7 +620,7 @@ export function GraphCalculator({ onNavigate }: Props) {
                 <Text style={[styles.historyChipText, { color: theme.text }]}>
                   {item}
                 </Text>
-              </Pressable>
+              </AnimatedPressable>
             ))}
           </ScrollView>
         </View>

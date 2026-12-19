@@ -1,55 +1,59 @@
-import React, { useState } from "react";
-import { Animated, Pressable, StyleSheet, View } from "react-native";
+import React, { useEffect } from "react";
+import { StyleSheet, View } from "react-native";
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
+import { AnimatedPressable } from "@/components/ui/AnimatedPressable";
 import { BorderWidth } from "@/constants/calc-theme";
+import { MOTION } from "@/constants/motion";
 import { useAppTheme } from "@/context/ThemeContext";
 import { useMotionPreferences } from "@/components/ui/useMotionPreferences";
 
 export function CurrencySwapButton({ onPress }: { onPress: () => void }) {
   const { accent, theme, triggerHaptic } = useAppTheme();
   const { motionEnabled } = useMotionPreferences();
-  const [rotation] = useState(() => new Animated.Value(0));
+  const rotation = useSharedValue(0);
 
   const handlePress = () => {
     triggerHaptic("light");
     if (motionEnabled) {
-      rotation.setValue(0);
-      Animated.timing(rotation, {
-        toValue: 1,
-        duration: 220,
-        useNativeDriver: true,
-      }).start(({ finished }) => {
-        if (finished) rotation.setValue(0);
-      });
+      rotation.set(withSpring(rotation.value + 180, MOTION.springs.snappy));
     }
     onPress();
   };
 
-  const spin = rotation.interpolate({
-    inputRange: [0, 1],
-    outputRange: ["0deg", "180deg"],
-  });
+  useEffect(() => {
+    return () => cancelAnimation(rotation);
+  }, [rotation]);
+
+  const spinStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${rotation.value}deg` }],
+  }));
 
   return (
     <View style={styles.row}>
       <View style={[styles.line, { backgroundColor: theme.divider }]} />
-      <Pressable
+      <AnimatedPressable
         onPress={handlePress}
+        pressedScale={MOTION.pillPressScale}
         accessibilityRole="button"
         accessibilityLabel="Swap source and target currencies"
-        style={({ pressed }) => [
+        style={[
           styles.button,
           {
             backgroundColor: theme.accentSoftBg,
             borderColor: theme.accentSoftBorder,
           },
-        pressed && motionEnabled && { opacity: 0.78, transform: [{ scale: 0.96 }] },
         ]}
       >
-        <Animated.View style={{ transform: [{ rotate: spin }] }}>
+        <Animated.View style={spinStyle}>
           <Ionicons name="swap-vertical" size={19} color={accent} />
         </Animated.View>
-      </Pressable>
+      </AnimatedPressable>
       <View style={[styles.line, { backgroundColor: theme.divider }]} />
     </View>
   );

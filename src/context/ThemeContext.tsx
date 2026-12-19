@@ -9,6 +9,7 @@ import React, {
 import { Platform, useColorScheme } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Haptics from "expo-haptics";
+import { useAudioPlayer } from "expo-audio";
 import {
   ACCENT_THEMES,
   AccentConfig,
@@ -91,6 +92,7 @@ interface ThemeContextValue {
   setSciLayout: (layout: SciLayoutMode) => void;
   resetPreferences: () => void;
   triggerHaptic: (style?: "light" | "medium") => void;
+  triggerSound: () => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -100,6 +102,9 @@ export function CalcThemeProvider({
 }: {
   children: React.ReactNode;
 }) {
+  const calculatorSound = useAudioPlayer(
+    require("../../assets/audio/calculator-key.wav"),
+  );
   const systemColorScheme = useColorScheme();
   const [prefs, setPrefs] = useState<PersistedPrefs>(DEFAULT_PREFS);
   const [isThemeReady, setIsThemeReady] = useState(false);
@@ -307,6 +312,17 @@ export function CalcThemeProvider({
     [prefs.hapticEnabled],
   );
 
+  const triggerSound = useCallback(() => {
+    if (!prefs.soundEnabled || Platform.OS === "web" || !calculatorSound.isLoaded)
+      return;
+    try {
+      calculatorSound.seekTo(0).catch(() => {});
+      calculatorSound.play();
+    } catch {
+      return;
+    }
+  }, [calculatorSound, prefs.soundEnabled]);
+
   const value = useMemo<ThemeContextValue>(() => {
     const resolvedMode = prefs.themeMode === "system"
       ? (systemColorScheme === "light" ? "light" : "dark")
@@ -348,6 +364,7 @@ export function CalcThemeProvider({
       setSciLayout,
       resetPreferences,
       triggerHaptic,
+      triggerSound,
     };
   }, [
     cycleAccent,
@@ -370,6 +387,7 @@ export function CalcThemeProvider({
     setThemeMode,
     resetPreferences,
     triggerHaptic,
+    triggerSound,
   ]);
 
   return (

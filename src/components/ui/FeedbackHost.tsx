@@ -1,3 +1,16 @@
+import { AnimatedPressable } from "@/components/ui/AnimatedPressable";
+import { MOTION } from "@/constants/motion";
+import {
+  BorderWidth,
+  ControlHeight,
+  Radius,
+  Shadows,
+  Spacing,
+} from "@/constants/calc-theme";
+import { FontFamily } from "@/constants/typography";
+import { useAppTheme } from "@/context/ThemeContext";
+import { useMotionPreferences } from "@/components/ui/useMotionPreferences";
+import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -8,17 +21,19 @@ import {
   Text,
   View,
 } from "react-native";
-import Animated, { FadeIn, FadeInDown, FadeOut } from "react-native-reanimated";
-import { Ionicons } from "@expo/vector-icons";
-import {
-  BorderWidth,
-  ControlHeight,
-  Radius,
-  Shadows,
-  Spacing,
-} from "@/constants/calc-theme";
-import { FontFamily } from "@/constants/typography";
-import { useAppTheme } from "@/context/ThemeContext";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  FadeOut,
+  ReduceMotion,
+  runOnJS,
+  SlideInDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  ZoomIn,
+} from "react-native-reanimated";
 
 /* -------------------------------------------------------------------------- */
 /*                                   TYPES                                    */
@@ -36,13 +51,42 @@ export function InlineFeedback({
   tone?: FeedbackTone;
 }) {
   const { theme } = useAppTheme();
-  const color = tone === "error" ? theme.error : tone === "warning" ? theme.warning : tone === "success" ? theme.success : theme.info;
-  const icon = tone === "error" ? "alert-circle-outline" : tone === "warning" ? "warning-outline" : tone === "success" ? "checkmark-circle-outline" : "information-circle-outline";
+  const { motionEnabled } = useMotionPreferences();
+  const color =
+    tone === "error"
+      ? theme.error
+      : tone === "warning"
+        ? theme.warning
+        : tone === "success"
+          ? theme.success
+          : theme.info;
+  const icon =
+    tone === "error"
+      ? "alert-circle-outline"
+      : tone === "warning"
+        ? "warning-outline"
+        : tone === "success"
+          ? "checkmark-circle-outline"
+          : "information-circle-outline";
   return (
-    <View accessibilityRole="alert" style={[styles.inlineFeedback, { backgroundColor: tintColor(color, theme.isDark ? 0.11 : 0.07), borderColor: tintColor(color, theme.isDark ? 0.28 : 0.2) }]}>
+    <Animated.View
+      entering={
+        motionEnabled
+          ? FadeIn.duration(MOTION.fastMs).reduceMotion(ReduceMotion.System)
+          : undefined
+      }
+      accessibilityRole="alert"
+      style={[
+        styles.inlineFeedback,
+        {
+          backgroundColor: tintColor(color, theme.isDark ? 0.11 : 0.07),
+          borderColor: tintColor(color, theme.isDark ? 0.28 : 0.2),
+        },
+      ]}
+    >
       <Ionicons name={icon} size={16} color={color} />
       <Text style={[styles.inlineFeedbackText, { color }]}>{message}</Text>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -162,37 +206,50 @@ export function ThemedModal({
   children: React.ReactNode;
 }) {
   const { theme } = useAppTheme();
+  const { motionEnabled } = useMotionPreferences();
 
   return (
     <Modal
       visible={visible}
       transparent
       animationType="fade"
+      statusBarTranslucent
       onRequestClose={onClose}
     >
       <Pressable
         style={[styles.centerBackdrop, { backgroundColor: theme.overlay }]}
         onPress={onClose}
       >
-        <Pressable
-          onPress={(e) => e.stopPropagation()}
-          style={[
-            styles.modalCard,
-            {
-              backgroundColor: theme.modalBackground,
-              borderColor: theme.border,
-            },
-            !theme.isDark && Shadows.card,
-          ]}
+        <Animated.View
+          entering={
+            motionEnabled
+              ? ZoomIn.duration(MOTION.modalEnterMs)
+                  .withInitialValues({ transform: [{ scale: 0.94 }] })
+                  .reduceMotion(ReduceMotion.System)
+              : undefined
+          }
+          style={{ width: "100%", maxWidth: 380 }}
         >
-          <ScrollView
-            bounces={false}
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.modalScroll}
+          <Pressable
+            onPress={(e) => e.stopPropagation()}
+            style={[
+              styles.modalCard,
+              {
+                backgroundColor: theme.modalBackground,
+                borderColor: theme.border,
+              },
+              !theme.isDark && Shadows.card,
+            ]}
           >
-            {children}
-          </ScrollView>
-        </Pressable>
+            <ScrollView
+              bounces={false}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.modalScroll}
+            >
+              {children}
+            </ScrollView>
+          </Pressable>
+        </Animated.View>
       </Pressable>
     </Modal>
   );
@@ -210,42 +267,83 @@ export function ThemedBottomSheet({
   children: React.ReactNode;
 }) {
   const { theme } = useAppTheme();
+  const { motionEnabled } = useMotionPreferences();
+  const dragY = useSharedValue(0);
+
+  const panGesture = Gesture.Pan()
+    .activeOffsetY([8, 999])
+    .onUpdate((event) => {
+      if (event.translationY > 0) {
+        dragY.set(event.translationY);
+      }
+    })
+    .onEnd((event) => {
+      if (event.translationY > 90 || event.velocityY > 600) {
+        runOnJS(onClose)();
+      } else {
+        dragY.set(withSpring(0, MOTION.springs.sheet));
+      }
+    });
+
+  useEffect(() => {
+    if (visible) {
+      dragY.set(0);
+    }
+  }, [dragY, visible]);
+
+  const sheetDragStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: dragY.value }],
+  }));
 
   return (
     <Modal
       visible={visible}
       transparent
       animationType="fade"
+      statusBarTranslucent
       onRequestClose={onClose}
     >
       <Pressable
         style={[styles.sheetBackdrop, { backgroundColor: theme.overlay }]}
         onPress={onClose}
       >
-        <Pressable
-          onPress={(e) => e.stopPropagation()}
-          style={[
-            styles.sheetCard,
-            {
-              backgroundColor: theme.modalBackground,
-              borderColor: theme.border,
-            },
-            !theme.isDark && Shadows.card,
-          ]}
-        >
-          <View
-            style={[styles.sheetHandle, { backgroundColor: theme.border }]}
-          />
-          {title ? (
-            <Text
-              style={[styles.sheetTitle, { color: theme.textSecondary }]}
-              numberOfLines={1}
+        <GestureDetector gesture={panGesture}>
+          <Animated.View
+            entering={
+              motionEnabled
+                ? SlideInDown.duration(MOTION.sheetEnterMs).reduceMotion(
+                    ReduceMotion.System,
+                  )
+                : undefined
+            }
+            style={sheetDragStyle}
+          >
+            <Pressable
+              onPress={(e) => e.stopPropagation()}
+              style={[
+                styles.sheetCard,
+                {
+                  backgroundColor: theme.modalBackground,
+                  borderColor: theme.border,
+                },
+                !theme.isDark && Shadows.card,
+              ]}
             >
-              {title}
-            </Text>
-          ) : null}
-          {children}
-        </Pressable>
+              <View
+                style={[styles.sheetHandle, { backgroundColor: theme.border }]}
+              />
+              {title ? (
+                <Text
+                  style={[styles.sheetTitle, { color: theme.textSecondary }]}
+                  numberOfLines={1}
+                >
+                  {title}
+                </Text>
+              ) : null}
+              {children}
+            </Pressable>
+          </Animated.View>
+        </GestureDetector>
       </Pressable>
     </Modal>
   );
@@ -257,6 +355,7 @@ export function ThemedBottomSheet({
 
 export function FeedbackHost() {
   const { accent, accentText, theme } = useAppTheme();
+  const { motionEnabled } = useMotionPreferences();
   const [alertState, setAlertState] = useState<AlertOptions | null>(null);
   const [toastState, setToastState] = useState<ToastOptions | null>(null);
 
@@ -320,7 +419,14 @@ export function FeedbackHost() {
         }}
       >
         {alertState && (
-          <Animated.View entering={FadeIn.duration(150)} style={styles.alertWrap}>
+          <Animated.View
+            entering={
+              motionEnabled
+                ? FadeIn.duration(MOTION.fastMs).reduceMotion(ReduceMotion.System)
+                : undefined
+            }
+            style={styles.alertWrap}
+          >
             <View
               style={[
                 styles.alertIconBadge,
@@ -339,7 +445,7 @@ export function FeedbackHost() {
 
             <View style={styles.alertActions}>
               {alertState.cancelText ? (
-                <Pressable
+                <AnimatedPressable
                   onPress={() => {
                     alertState.onCancel?.();
                     setAlertState(null);
@@ -357,10 +463,10 @@ export function FeedbackHost() {
                   >
                     {alertState.cancelText}
                   </Text>
-                </Pressable>
+                </AnimatedPressable>
               ) : null}
 
-              <Pressable
+              <AnimatedPressable
                 onPress={() => {
                   const cb = alertState.onConfirm;
                   setAlertState(null);
@@ -388,7 +494,7 @@ export function FeedbackHost() {
                 >
                   {alertState.confirmText ?? "OK"}
                 </Text>
-              </Pressable>
+              </AnimatedPressable>
             </View>
           </Animated.View>
         )}
@@ -397,8 +503,20 @@ export function FeedbackHost() {
       {/* Global Toast / Snackbar */}
       {toastState && (
         <Animated.View
-          entering={FadeInDown.duration(180)}
-          exiting={FadeOut.duration(150)}
+          entering={
+            motionEnabled
+              ? FadeInDown.duration(MOTION.normalMs).reduceMotion(
+                  ReduceMotion.System,
+                )
+              : undefined
+          }
+          exiting={
+            motionEnabled
+              ? FadeOut.duration(MOTION.fastMs).reduceMotion(
+                  ReduceMotion.System,
+                )
+              : undefined
+          }
           pointerEvents="box-none"
           style={[
             styles.toastWrap,
@@ -431,7 +549,7 @@ export function FeedbackHost() {
               {toastState.message}
             </Text>
             {toastState.actionLabel ? (
-              <Pressable
+              <AnimatedPressable
                 onPress={() => {
                   toastState.onAction?.();
                   setToastState(null);
@@ -441,11 +559,11 @@ export function FeedbackHost() {
                 <Text style={[styles.toastAction, { color: accent }]}>
                   {toastState.actionLabel}
                 </Text>
-              </Pressable>
+              </AnimatedPressable>
             ) : (
-              <Pressable onPress={() => setToastState(null)} hitSlop={8}>
+              <AnimatedPressable onPress={() => setToastState(null)} hitSlop={8}>
                 <Ionicons name="close" size={16} color={theme.textMuted} />
-              </Pressable>
+              </AnimatedPressable>
             )}
           </View>
         </Animated.View>

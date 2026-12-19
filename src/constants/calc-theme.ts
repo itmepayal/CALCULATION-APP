@@ -447,9 +447,7 @@ export function buildActiveTheme(
   const base = isDark ? DARK_BASE : LIGHT_BASE;
   const accentCfg = ACCENT_THEMES[accentKey] ?? ACCENT_THEMES.Emerald;
   const primary = isDark ? accentCfg.primary : accentCfg.primaryLightMode;
-  const primaryForeground = isDark
-    ? accentCfg.primaryTextOnAccent
-    : "#FFFFFF";
+  const primaryForeground = isDark ? accentCfg.primaryTextOnAccent : "#FFFFFF";
 
   const surfaceOverrides: Partial<ThemePalette> =
     mode === "amoled"
@@ -581,7 +579,9 @@ export function buildActiveTheme(
     graphSwatches: [
       primary,
       base.info,
-      accentKey === "Purple" || accentKey === "Violet" ? base.success : "#8B5CF6",
+      accentKey === "Purple" || accentKey === "Violet"
+        ? base.success
+        : "#8B5CF6",
       base.warning,
     ],
     tileColors: {
@@ -706,6 +706,7 @@ export type ScreenId =
   | "Home"
   | "Calculator"
   | "Scientific"
+  | "Tools"
   | "Graph"
   | "History"
   | "Favorites"

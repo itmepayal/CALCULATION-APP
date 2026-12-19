@@ -1,4 +1,5 @@
 import { AnimatedPressable } from "@/components/ui/AnimatedPressable";
+import { AnimatedNumber } from "@/components/ui/animation/AnimatedNumber";
 import { useMotionPreferences } from "@/components/ui/useMotionPreferences";
 import {
   BorderWidth,
@@ -14,7 +15,7 @@ import { FontFamily } from "@/constants/typography";
 import { useAppTheme } from "@/context/ThemeContext";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   KeyboardTypeOptions,
   ScrollView,
@@ -23,7 +24,13 @@ import {
   TextInput,
   View,
 } from "react-native";
-import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
+import Animated, {
+  FadeInDown,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 
 export function ScreenHeader({
@@ -75,21 +82,59 @@ export function ThemedSegmentedControl<T extends string>({
   value: T;
   onChange: (next: T) => void;
 }) {
-  const { accent, accentText, theme } = useAppTheme();
+  const { accent, accentText, theme, triggerHaptic } = useAppTheme();
+  const { motionEnabled } = useMotionPreferences();
+  const [boxWidth, setBoxWidth] = useState(0);
+  const activeIdx = Math.max(0, options.indexOf(value));
+  const pillX = useSharedValue(0);
+  const innerWidth = boxWidth > 8 ? boxWidth - 8 : 0;
+  const pillWidth = options.length > 0 ? innerWidth / options.length : 0;
+
+  useEffect(() => {
+    if (pillWidth <= 0) return;
+    const target = activeIdx * pillWidth;
+    if (!motionEnabled) {
+      pillX.value = target;
+      return;
+    }
+    pillX.value = withSpring(target, MOTION.springs.snappy);
+  }, [activeIdx, motionEnabled, pillWidth, pillX]);
+
+  const pillStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: pillX.value }],
+  }));
+
   return (
     <View
+      onLayout={(e) => setBoxWidth(e.nativeEvent.layout.width)}
       style={[
         styles.segmentBox,
         { backgroundColor: theme.card, borderColor: theme.border },
       ]}
     >
+      {pillWidth > 0 && (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.segmentActivePill,
+            { width: pillWidth, backgroundColor: accent },
+            pillStyle,
+          ]}
+        />
+      )}
       {options.map((opt) => {
         const active = opt === value;
         return (
           <AnimatedPressable
             key={opt}
-            onPress={() => onChange(opt)}
-            style={[styles.segmentBtn, active && { backgroundColor: accent }]}
+            onPress={() => {
+              if (!active) {
+                triggerHaptic("light");
+                onChange(opt);
+              }
+            }}
+            pressedScale={MOTION.pillPressScale}
+            style={styles.segmentBtn}
           >
             <Text
               style={[
@@ -241,13 +286,12 @@ export function ThemedResultCard({
         ]}
       >
         <Text style={[styles.resultLabel, { color: accent }]}>{label}</Text>
-        <Text
+        <AnimatedNumber
+          value={value}
           style={[styles.resultValue, { color: accent }]}
           numberOfLines={1}
           adjustsFontSizeToFit
-        >
-          {value}
-        </Text>
+        />
         {subtitle ? (
           <Text style={[styles.resultSub, { color: theme.textSecondary }]}>
             {subtitle}
@@ -591,6 +635,14 @@ const styles = StyleSheet.create({
     padding: 4,
     borderWidth: BorderWidth.hairline,
     minHeight: ControlHeight.segment,
+    position: "relative",
+  },
+  segmentActivePill: {
+    position: "absolute",
+    top: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: Radius.sm,
   },
   segmentBtn: {
     flex: 1,

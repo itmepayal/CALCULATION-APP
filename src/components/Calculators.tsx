@@ -3,6 +3,7 @@ import { ScreenHeader, ThemedSegmentedControl } from "@/components/ui/CalcUI";
 import { AppToast } from "@/components/ui/FeedbackHost";
 import { IconButton } from "@/components/ui/Primitives";
 import { AnimatedPressable } from "@/components/ui/AnimatedPressable";
+import { AnimatedNumber } from "@/components/ui/animation/AnimatedNumber";
 import { MOTION } from "@/constants/motion";
 import { Radius, ScreenId, Shadows, Spacing } from "@/constants/calc-theme";
 import { FontFamily } from "@/constants/typography";
@@ -19,8 +20,8 @@ import {
 } from "@/utils/standardCalculator";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
-import React, { useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
 interface Props {
   mode: "Calculator" | "Scientific";
@@ -78,6 +79,86 @@ const SCI_FUNCS = new Set([
   "abs",
 ]);
 
+interface CalcKeyButtonProps {
+  label: string;
+  onPressKey: (key: string) => void;
+  isSci: boolean;
+  isOp: boolean;
+  isWide: boolean;
+  isSciFn: boolean;
+  isSecondActive: boolean;
+  bgColor: string;
+  borderColor: string;
+  textColor: string;
+  accentColor: string;
+  accentTextColor: string;
+  secondaryTextColor: string;
+  showLightShadow: boolean;
+  fontScale: number;
+}
+
+const CalcKeyButton = memo(function CalcKeyButton({
+  label,
+  onPressKey,
+  isSci,
+  isOp,
+  isWide,
+  isSciFn,
+  isSecondActive,
+  bgColor,
+  borderColor,
+  textColor,
+  accentColor,
+  accentTextColor,
+  secondaryTextColor,
+  showLightShadow,
+  fontScale,
+}: CalcKeyButtonProps) {
+  const btnStyle: StyleProp<ViewStyle> = [
+    styles.keyBtn,
+    isSci && styles.keyBtnSci,
+    isWide && styles.keyWide,
+    { backgroundColor: bgColor, borderColor },
+    showLightShadow && Shadows.key,
+  ];
+
+  return (
+    <AnimatedPressable
+      onPress={() => onPressKey(label)}
+      pressedScale={MOTION.keyPressScale}
+      pressTranslateY={1}
+      springConfig={MOTION.springs.tactileKey}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={btnStyle}
+    >
+      {label === "⌫" || label === "DEL" ? (
+        <Ionicons name="backspace-outline" size={22} color={textColor} />
+      ) : (
+        <Text
+          style={[
+            styles.keyText,
+            { fontSize: Math.round((isSci ? 18 : 23) * fontScale), color: textColor },
+            isSciFn && [
+              styles.keyTextSciFn,
+              {
+                fontSize: Math.round(14 * fontScale),
+                color: isSecondActive ? accentColor : secondaryTextColor,
+              },
+            ],
+            isOp && [
+              styles.keyTextOp,
+              { fontSize: Math.round(25 * fontScale), color: accentTextColor },
+            ],
+          ]}
+        >
+          {label}
+        </Text>
+      )}
+    </AnimatedPressable>
+  );
+});
+
 export function Calculators({
   mode,
   initialExpression = "",
@@ -94,6 +175,7 @@ export function Calculators({
     defaultAngleMode,
     sciLayout,
     triggerHaptic,
+    triggerSound,
   } = useAppTheme();
   const isSci = mode === "Scientific";
   const [expression, setExpression] = useState(
@@ -146,6 +228,7 @@ export function Calculators({
     : null;
 
   const handleMemory = (op: "MC" | "MR" | "M+" | "M-") => {
+    triggerSound();
     triggerHaptic("light");
     if (!isSci) {
       const key = op === "M-" ? "M−" : op;
@@ -180,7 +263,13 @@ export function Calculators({
     }
   };
 
+  const handleKeyRef = useRef<(key: string) => void>(() => {});
+  const onPressKeyStable = useCallback((key: string) => {
+    handleKeyRef.current(key);
+  }, []);
+
   const handleKey = (key: string) => {
+    triggerSound();
     triggerHaptic(key === "=" ? "medium" : "light");
 
     if (!isSci) {
@@ -317,6 +406,9 @@ export function Calculators({
 
     setExpression((prev) => prev + appendToken);
   };
+  useEffect(() => {
+    handleKeyRef.current = handleKey;
+  });
 
   const handleCopyResult = async () => {
     if (
@@ -366,8 +458,12 @@ export function Calculators({
                   </Text>
                 </View>
               ) : null}
-              <Pressable
-                onPress={() => setShowFraction((f) => !f)}
+              <AnimatedPressable
+                onPress={() => {
+                  triggerHaptic("light");
+                  setShowFraction((f) => !f);
+                }}
+                pressedScale={MOTION.pillPressScale}
                 style={[
                   styles.miniPill,
                   {
@@ -385,7 +481,7 @@ export function Calculators({
                 >
                   a/b
                 </Text>
-              </Pressable>
+              </AnimatedPressable>
               <IconButton
                 icon="time-outline"
                 onPress={() => onNavigate("History")}
@@ -396,12 +492,14 @@ export function Calculators({
         />
       ) : (
         <View style={styles.topBar}>
-          <Pressable
-            onPress={() => onNavigate("Home")}
-            style={({ pressed }) => [
+          <AnimatedPressable
+            onPress={() => {
+              triggerHaptic("light");
+              onNavigate("Home");
+            }}
+            style={[
               styles.iconBtn,
               { backgroundColor: theme.card, borderColor: theme.border },
-              pressed && { opacity: 0.75 },
             ]}
             hitSlop={12}
             accessibilityLabel="Back to Home"
@@ -411,7 +509,7 @@ export function Calculators({
               size={19}
               color={theme.textSecondary}
             />
-          </Pressable>
+          </AnimatedPressable>
           <View style={styles.topRightActions}>
             {Number(standardState.memory) !== 0 && memoryEnabled ? (
               <View
@@ -428,8 +526,12 @@ export function Calculators({
                 </Text>
               </View>
             ) : null}
-            <Pressable
-              onPress={() => setShowFraction((f) => !f)}
+            <AnimatedPressable
+              onPress={() => {
+                triggerHaptic("light");
+                setShowFraction((f) => !f);
+              }}
+              pressedScale={MOTION.pillPressScale}
               style={[
                 styles.miniPill,
                 {
@@ -447,13 +549,15 @@ export function Calculators({
               >
                 a/b
               </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => onNavigate("History")}
-              style={({ pressed }) => [
+            </AnimatedPressable>
+            <AnimatedPressable
+              onPress={() => {
+                triggerHaptic("light");
+                onNavigate("History");
+              }}
+              style={[
                 styles.iconBtn,
                 { backgroundColor: theme.card, borderColor: theme.border },
-                pressed && { opacity: 0.75 },
               ]}
               hitSlop={12}
               accessibilityLabel="Open History"
@@ -463,7 +567,7 @@ export function Calculators({
                 size={20}
                 color={theme.textSecondary}
               />
-            </Pressable>
+            </AnimatedPressable>
           </View>
         </View>
       )}
@@ -483,12 +587,14 @@ export function Calculators({
         <View style={styles.displayTopRow}>
           {isSci ? (
             <View style={styles.displayControls}>
-              <Pressable
-                onPress={() =>
+              <AnimatedPressable
+                onPress={() => {
+                  triggerHaptic("light");
                   setAngleMode((m) =>
                     m === "DEG" ? "RAD" : m === "RAD" ? "GRAD" : "DEG",
-                  )
-                }
+                  );
+                }}
+                pressedScale={MOTION.pillPressScale}
                 style={[
                   styles.miniPill,
                   {
@@ -500,9 +606,10 @@ export function Calculators({
                 <Text style={[styles.miniPillText, { color: accent }]}>
                   {angleMode}
                 </Text>
-              </Pressable>
-              <Pressable
+              </AnimatedPressable>
+              <AnimatedPressable
                 onPress={() => handleKey("C")}
+                pressedScale={MOTION.pillPressScale}
                 style={[
                   styles.miniPill,
                   {
@@ -516,9 +623,10 @@ export function Calculators({
                 >
                   AC
                 </Text>
-              </Pressable>
-              <Pressable
+              </AnimatedPressable>
+              <AnimatedPressable
                 onPress={() => handleKey("⌫")}
+                pressedScale={MOTION.pillPressScale}
                 style={[
                   styles.miniPill,
                   {
@@ -532,7 +640,7 @@ export function Calculators({
                   size={13}
                   color={theme.textSecondary}
                 />
-              </Pressable>
+              </AnimatedPressable>
             </View>
           ) : null}
 
@@ -560,8 +668,15 @@ export function Calculators({
           </ScrollView>
         </View>
 
-        <Pressable onPress={handleCopyResult} accessibilityLabel="Copy result">
-          <Text
+        <AnimatedPressable
+          onPress={handleCopyResult}
+          pressedScale={0.985}
+          accessibilityLabel="Copy result"
+        >
+          <AnimatedNumber
+            value={fractionText ?? displayResult}
+            animateKey={`${justEvaluated}-${Boolean(fractionText)}-${displayResult === "Error"}`}
+            fromScale={0.955}
             style={[
               styles.resultText,
               isSci && styles.resultTextSci,
@@ -576,28 +691,26 @@ export function Calculators({
             ]}
             numberOfLines={1}
             adjustsFontSizeToFit
-          >
-            {fractionText ?? displayResult}
-          </Text>
-        </Pressable>
+          />
+        </AnimatedPressable>
       </View>
 
       {/* Memory Bar */}
       {memoryEnabled && (
         <View style={styles.memoryRow}>
           {(["MC", "MR", "M+", "M−"] as const).map((op) => (
-            <Pressable
+            <AnimatedPressable
               key={op}
               onPress={() =>
                 handleMemory(op === "M−" ? "M-" : (op as "MC" | "MR" | "M+"))
               }
-              style={({ pressed }) => [
+              pressedScale={MOTION.pillPressScale}
+              style={[
                 styles.memoryBtn,
                 {
                   backgroundColor: theme.card,
                   borderColor: theme.border,
                 },
-                pressed && { opacity: 0.75 },
               ]}
             >
               <Text
@@ -605,7 +718,7 @@ export function Calculators({
               >
                 {op}
               </Text>
-            </Pressable>
+            </AnimatedPressable>
           ))}
         </View>
       )}
@@ -661,59 +774,30 @@ export function Calculators({
                       : theme.cardAlt;
 
               return (
-                <AnimatedPressable
+                <CalcKeyButton
                   key={key}
-                  onPress={() => handleKey(key)}
-                  pressedScale={MOTION.keyPressScale}
-                  accessibilityRole="button"
-                  accessibilityLabel={key}
-                  style={[
-                    styles.keyBtn,
-                    isSci && styles.keyBtnSci,
-                    isWide && styles.keyWide,
-                    {
-                      backgroundColor: bgColor,
-                      borderColor: isOp
+                  label={key}
+                  onPressKey={onPressKeyStable}
+                  isSci={isSci}
+                  isOp={isOp}
+                  isWide={isWide}
+                  isSciFn={isSciFn}
+                  isSecondActive={isSecondBtn && isSecond}
+                  bgColor={bgColor}
+                  borderColor={
+                    isOp
+                      ? accent
+                      : isSecondBtn && isSecond
                         ? accent
-                        : isSecondBtn && isSecond
-                          ? accent
-                          : theme.border,
-                    },
-                    !theme.isDark && !isOp && Shadows.key,
-                  ]}
-                >
-                  {key === "⌫" || key === "DEL" ? (
-                    <Ionicons
-                      name="backspace-outline"
-                      size={22}
-                      color={theme.text}
-                    />
-                  ) : (
-                    <Text
-                      style={[
-                        styles.keyText,
-                        { fontSize: Math.round((isSci ? 18 : 23) * fontScale) },
-                        { color: theme.text },
-                        isSciFn && [
-                          styles.keyTextSciFn,
-                          {
-                            fontSize: Math.round(14 * fontScale),
-                            color:
-                              isSecondBtn && isSecond
-                                ? accent
-                                : theme.textSecondary,
-                          },
-                        ],
-                        isOp && [
-                          styles.keyTextOp,
-                          { fontSize: Math.round(25 * fontScale), color: accentText },
-                        ],
-                      ]}
-                    >
-                      {key}
-                    </Text>
-                  )}
-                </AnimatedPressable>
+                        : theme.border
+                  }
+                  textColor={theme.text}
+                  accentColor={accent}
+                  accentTextColor={accentText}
+                  secondaryTextColor={theme.textSecondary}
+                  showLightShadow={!theme.isDark && !isOp}
+                  fontScale={fontScale}
+                />
               );
             })}
           </View>

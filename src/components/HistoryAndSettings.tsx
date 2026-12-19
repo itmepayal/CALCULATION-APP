@@ -7,6 +7,7 @@ import {
 } from "@/components/ui/FeedbackHost";
 import { AppSwitch, EmptyState, IconButton } from "@/components/ui/Primitives";
 import { AnimatedPressable as Pressable } from "@/components/ui/AnimatedPressable";
+import { AnimatedListItem } from "@/components/ui/animation/AnimatedListItem";
 import { PRIVACY_POLICY_URL } from "@/constants/appInfo";
 import {
   ACCENT_THEMES,
@@ -27,8 +28,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Clipboard from "expo-clipboard";
 import * as Linking from "expo-linking";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
+  FlatList,
+  Platform,
   ScrollView,
   Share,
   StyleSheet,
@@ -100,13 +103,121 @@ export function HistoryScreen({
     }
   };
 
-  return (
-    <View style={styles.flex1}>
-      <ScrollView
-        style={styles.flex1}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
+  const renderHistoryItem = useCallback(
+    ({ item, index }: { item: HistoryItem; index: number }) => (
+      <AnimatedListItem index={index}>
+        <Pressable
+          onPress={() => {
+            triggerHaptic("light");
+            onSelectExpression(item.expression);
+          }}
+          style={({ pressed }) => [
+            styles.historyCard,
+            { backgroundColor: theme.card, borderColor: theme.border },
+            !theme.isDark && Shadows.card,
+            pressed && { opacity: 0.85 },
+          ]}
+        >
+          <LinearGradient
+            colors={gradients.iconContainer}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[
+              styles.iconTile,
+              {
+                borderColor: theme.accentSoftBorder,
+              },
+            ]}
+          >
+            <Ionicons
+              name={mode === "Favorites" ? "heart" : "time-outline"}
+              size={19}
+              color={accent}
+            />
+          </LinearGradient>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text
+              style={[
+                styles.historyExpr,
+                { color: theme.textSecondary, fontSize: Math.round(13 * fontScale) },
+              ]}
+              numberOfLines={1}
+            >
+              {item.expression}
+            </Text>
+            <Text
+              style={[
+                styles.historyRes,
+                { color: theme.textPrimary, fontSize: Math.round(17 * fontScale) },
+              ]}
+              numberOfLines={1}
+            >
+              = {item.result}
+            </Text>
+            <View style={styles.timeRow}>
+              <Text style={[styles.historyTime, { color: theme.textMuted }]}>
+                {item.time}
+              </Text>
+              {item.category ? (
+                <Text style={[styles.categoryTag, { color: accent }]}>
+                  · {item.category}
+                </Text>
+              ) : null}
+              {item.pinned && <Ionicons name="pin" size={11} color={accent} />}
+              {mode === "History" && item.favorite && (
+                <Ionicons name="heart" size={11} color={accent} />
+              )}
+            </View>
+          </View>
+          {mode === "Favorites" ? (
+            <Pressable
+              onPress={() => {
+                triggerHaptic("light");
+                onToggleFavorite(item.id);
+                AppToast.info("Removed from Favorites");
+              }}
+              hitSlop={10}
+              accessibilityLabel="Remove from favorites"
+              style={styles.moreDots}
+            >
+              <Ionicons name="heart" size={18} color={accent} />
+            </Pressable>
+          ) : null}
+          <Pressable
+            onPress={() => setSelectedItem(item)}
+            hitSlop={10}
+            style={styles.moreDots}
+          >
+            <Ionicons
+              name="ellipsis-vertical"
+              size={18}
+              color={theme.textMuted}
+            />
+          </Pressable>
+        </Pressable>
+      </AnimatedListItem>
+    ),
+    [
+      accent,
+      fontScale,
+      gradients.iconContainer,
+      mode,
+      onSelectExpression,
+      onToggleFavorite,
+      theme.accentSoftBorder,
+      theme.border,
+      theme.card,
+      theme.isDark,
+      theme.textMuted,
+      theme.textPrimary,
+      theme.textSecondary,
+      triggerHaptic,
+    ],
+  );
+
+  const listHeader = useMemo(
+    () => (
+      <View style={styles.listHeaderWrap}>
         <AuroraHeaderBg height={140} />
         <ScreenHeader
           title={mode === "Favorites" ? "Favorites" : "History"}
@@ -138,116 +249,50 @@ export function HistoryScreen({
             FAVORITE CALCULATIONS
           </Text>
         )}
+      </View>
+    ),
+    [
+      activeFilter,
+      history.length,
+      items.length,
+      mode,
+      onBack,
+      onClearHistory,
+      theme.textMuted,
+      triggerHaptic,
+    ],
+  );
 
-        {items.length === 0 ? (
+  return (
+    <View style={styles.flex1}>
+      <FlatList
+        style={styles.flex1}
+        data={items}
+        keyExtractor={(item) => item.id}
+        renderItem={renderHistoryItem}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={
           <EmptyState
             icon={mode === "Favorites" ? "heart-outline" : "time-outline"}
-            title={mode === "Favorites" ? "No favorite calculations" : "No calculations yet"}
+            title={
+              mode === "Favorites"
+                ? "No favorite calculations"
+                : "No calculations yet"
+            }
             message={
               activeFilter === "Favorites"
                 ? "Tap the menu icon on any calculation in History to favorite it."
                 : "Your recent calculations will appear here."
             }
           />
-        ) : (
-          items.map((item) => (
-            <Pressable
-              key={item.id}
-              onPress={() => {
-                triggerHaptic("light");
-                onSelectExpression(item.expression);
-              }}
-              style={({ pressed }) => [
-                styles.historyCard,
-                { backgroundColor: theme.card, borderColor: theme.border },
-                !theme.isDark && Shadows.card,
-                pressed && { opacity: 0.85 },
-              ]}
-            >
-              <LinearGradient
-                colors={gradients.iconContainer}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={[
-                  styles.iconTile,
-                  {
-                    borderColor: theme.accentSoftBorder,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name={mode === "Favorites" ? "heart" : "time-outline"}
-                  size={19}
-                  color={accent}
-                />
-              </LinearGradient>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text
-                  style={[
-                    styles.historyExpr,
-                    { color: theme.textSecondary, fontSize: Math.round(13 * fontScale) },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {item.expression}
-                </Text>
-                <Text
-                  style={[
-                    styles.historyRes,
-                    { color: theme.textPrimary, fontSize: Math.round(17 * fontScale) },
-                  ]}
-                  numberOfLines={1}
-                >
-                  = {item.result}
-                </Text>
-                <View style={styles.timeRow}>
-                  <Text
-                    style={[styles.historyTime, { color: theme.textMuted }]}
-                  >
-                    {item.time}
-                  </Text>
-                  {item.category ? (
-                    <Text style={[styles.categoryTag, { color: accent }]}>
-                      · {item.category}
-                    </Text>
-                  ) : null}
-                  {item.pinned && (
-                    <Ionicons name="pin" size={11} color={accent} />
-                  )}
-                  {mode === "History" && item.favorite && (
-                    <Ionicons name="heart" size={11} color={accent} />
-                  )}
-                </View>
-              </View>
-              {mode === "Favorites" ? (
-                <Pressable
-                  onPress={() => {
-                    triggerHaptic("light");
-                    onToggleFavorite(item.id);
-                    AppToast.info("Removed from Favorites");
-                  }}
-                  hitSlop={10}
-                  accessibilityLabel="Remove from favorites"
-                  style={styles.moreDots}
-                >
-                  <Ionicons name="heart" size={18} color={accent} />
-                </Pressable>
-              ) : null}
-              <Pressable
-                onPress={() => setSelectedItem(item)}
-                hitSlop={10}
-                style={styles.moreDots}
-              >
-                <Ionicons
-                  name="ellipsis-vertical"
-                  size={18}
-                  color={theme.textMuted}
-                />
-              </Pressable>
-            </Pressable>
-          ))
-        )}
-      </ScrollView>
+        }
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={12}
+        maxToRenderPerBatch={10}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === "android"}
+      />
 
       {/* Bottom Sheet Action Modal */}
       <ThemedBottomSheet
@@ -948,6 +993,9 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: Spacing.lg,
     paddingBottom: Spacing.xl,
+    gap: Spacing.md,
+  },
+  listHeaderWrap: {
     gap: Spacing.md,
   },
   iconTile: {

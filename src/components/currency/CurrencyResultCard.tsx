@@ -1,5 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { AnimatedNumber } from "@/components/ui/animation/AnimatedNumber";
 import { BorderWidth, Radius, Spacing } from "@/constants/calc-theme";
 import { FontFamily } from "@/constants/typography";
 import { useAppTheme } from "@/context/ThemeContext";
@@ -40,7 +41,9 @@ export function CurrencyResultCard({
         />
       </View>
 
-      <Text
+      <AnimatedNumber
+        value={output}
+        fromScale={0.97}
         adjustsFontSizeToFit
         numberOfLines={1}
         accessibilityLabel={`Converted amount in ${currency.code}: ${output}`}
@@ -51,9 +54,7 @@ export function CurrencyResultCard({
             fontSize: Math.round(30 * fontScale),
           },
         ]}
-      >
-        {output}
-      </Text>
+      />
     </View>
   );
 }

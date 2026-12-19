@@ -1,6 +1,8 @@
 import { TactilePressable3D } from "@/components/ui/Dramatic3D";
 import { AnimatedPressable } from "@/components/ui/AnimatedPressable";
+import { AnimatedSkeleton } from "@/components/ui/animation/AnimatedSkeleton";
 import { useMotionPreferences } from "@/components/ui/useMotionPreferences";
+import { MOTION } from "@/constants/motion";
 import {
   BorderWidth,
   ControlHeight,
@@ -11,13 +13,11 @@ import {
 import { FontFamily } from "@/constants/typography";
 import { useAppTheme } from "@/context/ThemeContext";
 import { Ionicons } from "@expo/vector-icons";
-import React, { useEffect, useState } from "react";
+import React from "react";
 import {
   ActivityIndicator,
-  Animated,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleProp,
   StyleSheet,
@@ -27,6 +27,7 @@ import {
   View,
   ViewStyle,
 } from "react-native";
+import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
 
 /* -------------------------------------------------------------------------- */
 /*                                 APP BUTTON                                 */
@@ -350,25 +351,34 @@ export function EmptyState({
   onAction?: () => void;
 }) {
   const { theme } = useAppTheme();
+  const { motionEnabled } = useMotionPreferences();
   return (
-    <AppCard style={styles.stateCard}>
-      <Ionicons name={icon} size={32} color={theme.textMuted} />
-      <Text style={[styles.stateTitle, { color: theme.textPrimary }]}>
-        {title}
-      </Text>
-      <Text style={[styles.stateSub, { color: theme.textMuted }]}>
-        {message}
-      </Text>
-      {actionLabel && onAction ? (
-        <AppButton
-          title={actionLabel}
-          onPress={onAction}
-          variant="secondary"
-          compact
-          fullWidth={false}
-        />
-      ) : null}
-    </AppCard>
+    <Animated.View
+      entering={
+        motionEnabled
+          ? FadeInDown.duration(MOTION.normalMs).reduceMotion(ReduceMotion.System)
+          : undefined
+      }
+    >
+      <AppCard style={styles.stateCard}>
+        <Ionicons name={icon} size={32} color={theme.textMuted} />
+        <Text style={[styles.stateTitle, { color: theme.textPrimary }]}>
+          {title}
+        </Text>
+        <Text style={[styles.stateSub, { color: theme.textMuted }]}>
+          {message}
+        </Text>
+        {actionLabel && onAction ? (
+          <AppButton
+            title={actionLabel}
+            onPress={onAction}
+            variant="secondary"
+            compact
+            fullWidth={false}
+          />
+        ) : null}
+      </AppCard>
+    </Animated.View>
   );
 }
 
@@ -382,25 +392,34 @@ export function ErrorState({
   onRetry?: () => void;
 }) {
   const { theme } = useAppTheme();
+  const { motionEnabled } = useMotionPreferences();
   return (
-    <AppCard style={styles.stateCard}>
-      <Ionicons name="alert-circle-outline" size={34} color={theme.error} />
-      <Text style={[styles.stateTitle, { color: theme.textPrimary }]}>
-        {title}
-      </Text>
-      <Text style={[styles.stateSub, { color: theme.textSecondary }]}>
-        {message}
-      </Text>
-      {onRetry ? (
-        <AppButton
-          title="Try Again"
-          leftIcon="refresh"
-          onPress={onRetry}
-          compact
-          fullWidth={false}
-        />
-      ) : null}
-    </AppCard>
+    <Animated.View
+      entering={
+        motionEnabled
+          ? FadeInDown.duration(MOTION.normalMs).reduceMotion(ReduceMotion.System)
+          : undefined
+      }
+    >
+      <AppCard style={styles.stateCard}>
+        <Ionicons name="alert-circle-outline" size={34} color={theme.error} />
+        <Text style={[styles.stateTitle, { color: theme.textPrimary }]}>
+          {title}
+        </Text>
+        <Text style={[styles.stateSub, { color: theme.textSecondary }]}>
+          {message}
+        </Text>
+        {onRetry ? (
+          <AppButton
+            title="Try Again"
+            leftIcon="refresh"
+            onPress={onRetry}
+            compact
+            fullWidth={false}
+          />
+        ) : null}
+      </AppCard>
+    </Animated.View>
   );
 }
 
@@ -412,20 +431,29 @@ export function SuccessState({
   message: string;
 }) {
   const { theme } = useAppTheme();
+  const { motionEnabled } = useMotionPreferences();
   return (
-    <AppCard style={styles.stateCard}>
-      <Ionicons
-        name="checkmark-circle-outline"
-        size={34}
-        color={theme.success}
-      />
-      <Text style={[styles.stateTitle, { color: theme.textPrimary }]}>
-        {title}
-      </Text>
-      <Text style={[styles.stateSub, { color: theme.textSecondary }]}>
-        {message}
-      </Text>
-    </AppCard>
+    <Animated.View
+      entering={
+        motionEnabled
+          ? FadeInDown.duration(MOTION.normalMs).reduceMotion(ReduceMotion.System)
+          : undefined
+      }
+    >
+      <AppCard style={styles.stateCard}>
+        <Ionicons
+          name="checkmark-circle-outline"
+          size={34}
+          color={theme.success}
+        />
+        <Text style={[styles.stateTitle, { color: theme.textPrimary }]}>
+          {title}
+        </Text>
+        <Text style={[styles.stateSub, { color: theme.textSecondary }]}>
+          {message}
+        </Text>
+      </AppCard>
+    </Animated.View>
   );
 }
 
@@ -481,11 +509,11 @@ export function SectionHeader({
         {title}
       </Text>
       {actionLabel && onAction ? (
-        <Pressable onPress={onAction} hitSlop={8}>
+        <AnimatedPressable onPress={onAction} hitSlop={8}>
           <Text style={[styles.sectionHeaderAction, { color: accent }]}>
             {actionLabel}
           </Text>
-        </Pressable>
+        </AnimatedPressable>
       ) : null}
     </View>
   );
@@ -521,13 +549,13 @@ export function SearchField({
         accessibilityLabel={placeholder}
       />
       {value.length > 0 ? (
-        <Pressable
+        <AnimatedPressable
           onPress={() => onChangeText("")}
           hitSlop={8}
           accessibilityLabel="Clear search"
         >
           <Ionicons name="close-circle" size={16} color={theme.textMuted} />
-        </Pressable>
+        </AnimatedPressable>
       ) : null}
     </View>
   );
@@ -542,40 +570,8 @@ export function SkeletonLoader({
   width?: number | `${number}%`;
   borderRadius?: number;
 }) {
-  const { theme } = useAppTheme();
-  const { motionEnabled } = useMotionPreferences();
-  const [opacity] = useState(() => new Animated.Value(0.45));
-
-  useEffect(() => {
-    if (!motionEnabled) return;
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(opacity, {
-          toValue: 0.9,
-          duration: 700,
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacity, {
-          toValue: 0.45,
-          duration: 700,
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [motionEnabled, opacity]);
-
   return (
-    <Animated.View
-      style={{
-        height,
-        width,
-        borderRadius,
-        backgroundColor: theme.cardSecondary,
-        opacity,
-      }}
-    />
+    <AnimatedSkeleton height={height} width={width} borderRadius={borderRadius} />
   );
 }
 

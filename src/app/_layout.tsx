@@ -12,6 +12,7 @@ import {
 } from "@expo-google-fonts/saira";
 import { CalcThemeProvider, useAppTheme } from "@/context/ThemeContext";
 import { FeedbackHost } from "@/components/ui/FeedbackHost";
+import { AnimationProvider } from "@/components/ui/animation";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -56,8 +57,10 @@ function RootLayoutContent() {
 
 export default function RootLayout() {
   return (
-    <CalcThemeProvider>
-      <RootLayoutContent />
-    </CalcThemeProvider>
+    <AnimationProvider>
+      <CalcThemeProvider>
+        <RootLayoutContent />
+      </CalcThemeProvider>
+    </AnimationProvider>
   );
 }

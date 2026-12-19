@@ -1,20 +1,26 @@
-import { useMotionPreferences } from "@/components/ui/useMotionPreferences";
-import { MOTION } from "@/constants/motion";
 import React from "react";
 import {
-  Animated,
   Pressable,
   type PressableProps,
   type PressableStateCallbackType,
+  type StyleProp,
+  type ViewStyle,
 } from "react-native";
+import Animated, { type WithSpringConfig } from "react-native-reanimated";
+import { MOTION } from "@/constants/motion";
+import { usePressAnimation } from "@/components/ui/animation/hooks";
 
-type Props = PressableProps & { pressedScale?: number };
+export type AnimatedPressableProps = PressableProps & {
+  pressedScale?: number;
+  pressTranslateY?: number;
+  springConfig?: WithSpringConfig;
+};
 
 const AnimatedPressableBase = Animated.createAnimatedComponent(Pressable);
 
 export const AnimatedPressable = React.forwardRef<
   React.ComponentRef<typeof Pressable>,
-  Props
+  AnimatedPressableProps
 >(function AnimatedPressable(
   {
     children,
@@ -23,56 +29,43 @@ export const AnimatedPressable = React.forwardRef<
     disabled,
     style,
     pressedScale = MOTION.pressScale,
+    pressTranslateY = 0,
+    springConfig,
     ...props
   },
   ref,
 ) {
-  const { motionEnabled } = useMotionPreferences();
-  const scale = React.useRef(new Animated.Value(1)).current;
+  const { animatedStyle, onPressIn: startPress, onPressOut: endPress } =
+    usePressAnimation({
+      pressedScale,
+      translateY: pressTranslateY,
+      springConfig,
+    });
+
   const [pressed, setPressed] = React.useState(false);
   const usesStyleFn = typeof style === "function";
 
-  // Motion OFF hone par ya unmount par animation rok do aur scale reset karo
-  React.useEffect(() => {
-    if (!motionEnabled) {
-      scale.stopAnimation();
-      scale.setValue(1);
-    }
-    return () => scale.stopAnimation();
-  }, [motionEnabled, scale]);
-
-  const animateTo = (toValue: number) => {
-    Animated.spring(scale, {
-      toValue,
-      friction: MOTION.spring.friction,
-      tension: MOTION.spring.tension,
-      useNativeDriver: true,
-    }).start();
-  };
-
-  // Animated component function-style support nahi karta, isliye yahin resolve karte hain
-  const resolvedStyle = usesStyleFn
-    ? (style as (state: PressableStateCallbackType) => any)({
+  const resolvedStyle: StyleProp<ViewStyle> = usesStyleFn
+    ? (style as (state: PressableStateCallbackType) => StyleProp<ViewStyle>)({
         pressed,
         hovered: false,
       } as PressableStateCallbackType)
-    : style;
+    : (style as StyleProp<ViewStyle>);
 
   return (
     <AnimatedPressableBase
       {...props}
       ref={ref as React.Ref<any>}
       disabled={disabled}
-      style={[resolvedStyle, { transform: [{ scale }] }]}
+      style={[resolvedStyle, animatedStyle]}
       onPressIn={(event) => {
         if (usesStyleFn) setPressed(true);
-        if (!disabled && motionEnabled) animateTo(pressedScale);
+        if (!disabled) startPress();
         onPressIn?.(event);
       }}
       onPressOut={(event) => {
         if (usesStyleFn) setPressed(false);
-        if (motionEnabled) animateTo(1);
-        else scale.setValue(1);
+        endPress();
         onPressOut?.(event);
       }}
     >

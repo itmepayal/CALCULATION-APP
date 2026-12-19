@@ -39,13 +39,15 @@ import {
   UnitCategory,
   validateUnitInput,
 } from "@/utils/specialized";
+import { AnimatedPressable } from "@/components/ui/AnimatedPressable";
+import { useMotionPreferences } from "@/components/ui/useMotionPreferences";
+import { MOTION } from "@/constants/motion";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Animated,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
@@ -58,6 +60,12 @@ import {
   TextInput,
   View,
 } from "react-native";
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 
 interface ToolScreenProps {
@@ -97,15 +105,22 @@ export function UnitConverterScreen({ onNavigate }: ToolScreenProps) {
     theme,
     precision,
     hapticEnabled,
-    animationsEnabled,
   } = useAppTheme();
+  const { motionEnabled } = useMotionPreferences();
   const [prefs, setPrefs] = useState<UnitPrefs>(DEFAULT_UNIT_PREFS);
   const [hydrated, setHydrated] = useState(false);
   const [picker, setPicker] = useState<"from" | "to" | null>(null);
   const [search, setSearch] = useState("");
   const [toast, setToast] = useState("");
-  const [rotation] = useState(() => new Animated.Value(0));
-  const [categoryScale] = useState(() => new Animated.Value(1));
+  const rotation = useSharedValue(0);
+  const categoryScale = useSharedValue(1);
+
+  useEffect(() => {
+    return () => {
+      cancelAnimation(rotation);
+      cancelAnimation(categoryScale);
+    };
+  }, [categoryScale, rotation]);
   const categoryScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const categoryChipOffsets = useRef<Partial<Record<UnitCategory, number>>>({});
   const [tab, setTab] = useState<"Convert" | "All & Saved">("Convert");
@@ -219,14 +234,9 @@ export function UnitConverterScreen({ onNavigate }: ToolScreenProps) {
       from: nextUnits[0].short,
       to: nextUnits[1].short,
     });
-    if (animationsEnabled) {
-      categoryScale.setValue(0.96);
-      Animated.spring(categoryScale, {
-        toValue: 1,
-        speed: 24,
-        bounciness: 5,
-        useNativeDriver: true,
-      }).start();
+    if (motionEnabled) {
+      categoryScale.set(0.96);
+      categoryScale.set(withSpring(1, MOTION.springs.snappy));
     }
     requestAnimationFrame(() => {
       const offset = categoryChipOffsets.current[next];
@@ -245,13 +255,8 @@ export function UnitConverterScreen({ onNavigate }: ToolScreenProps) {
   };
   const swap = () => {
     pulse();
-    if (animationsEnabled) {
-      rotation.setValue(0);
-      Animated.timing(rotation, {
-        toValue: 1,
-        duration: 220,
-        useNativeDriver: true,
-      }).start();
+    if (motionEnabled) {
+      rotation.set(withSpring(rotation.value + 180, MOTION.springs.snappy));
     }
     update({ from: toShort, to: fromShort, value: converted || val });
   };
@@ -325,10 +330,12 @@ export function UnitConverterScreen({ onNavigate }: ToolScreenProps) {
       .toLowerCase()
       .includes(search.toLowerCase()),
   );
-  const angle = rotation.interpolate({
-    inputRange: [0, 1],
-    outputRange: ["0deg", "180deg"],
-  });
+  const angleStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${rotation.value}deg` }],
+  }));
+  const categoryScaleStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: categoryScale.value }],
+  }));
 
   return (
     <KeyboardAvoidingView
@@ -392,13 +399,12 @@ export function UnitConverterScreen({ onNavigate }: ToolScreenProps) {
                   }}
                   style={[
                     styles.unitCategoryChipWrap,
-                    active && animationsEnabled && {
-                      transform: [{ scale: categoryScale }],
-                    },
+                    active && motionEnabled && categoryScaleStyle,
                   ]}
                 >
-                <Pressable
+                <AnimatedPressable
                   onPress={() => changeCategory(cat)}
+                  pressedScale={MOTION.pillPressScale}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: active }}
                   accessibilityLabel={`${cat} conversion category`}
@@ -420,7 +426,7 @@ export function UnitConverterScreen({ onNavigate }: ToolScreenProps) {
                   >
                     {cat === "Weight" ? "Weight / Mass" : cat}
                   </Text>
-                </Pressable>
+                </AnimatedPressable>
                 </Animated.View>
               );
             })}
@@ -442,8 +448,9 @@ export function UnitConverterScreen({ onNavigate }: ToolScreenProps) {
                 >
                   From Unit
                 </Text>
-                <Pressable
+                <AnimatedPressable
                   onPress={swap}
+                  pressedScale={MOTION.pillPressScale}
                   accessibilityRole="button"
                   accessibilityLabel={`Swap ${fromUnit.label} and ${toUnit.label}`}
                   style={{
@@ -458,7 +465,7 @@ export function UnitConverterScreen({ onNavigate }: ToolScreenProps) {
                     borderColor: theme.accentSoftBorder,
                   }}
                 >
-                  <Animated.View style={{ transform: [{ rotate: angle }] }}>
+                  <Animated.View style={angleStyle}>
                     <Ionicons name="swap-vertical" size={14} color={accent} />
                   </Animated.View>
                   <Text
@@ -470,7 +477,7 @@ export function UnitConverterScreen({ onNavigate }: ToolScreenProps) {
                   >
                     Swap
                   </Text>
-                </Pressable>
+                </AnimatedPressable>
               </View>
               <ThemedDropdown
                 label=""

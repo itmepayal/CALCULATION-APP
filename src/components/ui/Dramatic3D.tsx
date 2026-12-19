@@ -1,5 +1,6 @@
 import { AnimatedPressable } from "@/components/ui/AnimatedPressable";
 import { BorderWidth } from "@/constants/calc-theme";
+import { MOTION } from "@/constants/motion";
 import { useAppTheme } from "@/context/ThemeContext";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import React from "react";
@@ -24,6 +25,8 @@ export function TactilePressable3D({
     <AnimatedPressable
       onPress={onPress}
       hitSlop={hitSlop}
+      pressedScale={MOTION.cardPressScale}
+      pressTranslateY={MOTION.depth3D.pressTranslateY}
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
       style={style}

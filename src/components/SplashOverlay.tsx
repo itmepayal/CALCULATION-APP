@@ -1,23 +1,27 @@
 import { FontFamily } from "@/constants/typography";
+import { MOTION } from "@/constants/motion";
 import { useAppTheme } from "@/context/ThemeContext";
 import { useMotionPreferences } from "@/components/ui/useMotionPreferences";
-import { useEffect, useState } from "react";
-import {
-    Animated,
-    Easing,
-    Pressable,
-    StyleSheet,
-    Text,
-    View,
-} from "react-native";
+import { useCallback, useEffect, useRef } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import Animated, {
+  cancelAnimation,
+  Easing,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import Svg, {
-    Circle,
-    Defs,
-    LinearGradient,
-    Path,
-    RadialGradient,
-    Rect,
-    Stop,
+  Circle,
+  Defs,
+  LinearGradient,
+  Path,
+  RadialGradient,
+  Rect,
+  Stop,
 } from "react-native-svg";
 
 interface Props {
@@ -27,49 +31,74 @@ interface Props {
 export function SplashOverlay({ onFinish }: Props) {
   const { accent, accentText, accentConfig, theme, isDark } = useAppTheme();
   const { motionEnabled } = useMotionPreferences();
-  const [spin] = useState(() => new Animated.Value(0));
-  const [fade] = useState(() => new Animated.Value(1));
+  const spin = useSharedValue(0);
+  const fade = useSharedValue(1);
+  const logoScale = useSharedValue(motionEnabled ? 0.92 : 1);
+  const dismissedRef = useRef(false);
+
+  const dismiss = useCallback(() => {
+    if (dismissedRef.current) return;
+    dismissedRef.current = true;
+    if (!motionEnabled) {
+      onFinish();
+      return;
+    }
+    fade.set(
+      withTiming(
+        0,
+        { duration: 280, easing: Easing.out(Easing.cubic) },
+        (finished) => {
+          if (finished) {
+            runOnJS(onFinish)();
+          }
+        },
+      ),
+    );
+  }, [fade, motionEnabled, onFinish]);
 
   useEffect(() => {
-    const loop = motionEnabled
-      ? Animated.loop(
-          Animated.timing(spin, {
-            toValue: 1,
-            duration: 1100,
-            easing: Easing.linear,
-            useNativeDriver: true,
-          }),
-        )
-      : undefined;
-    loop?.start();
+    if (motionEnabled) {
+      logoScale.value = withSpring(1, MOTION.springs.gentle);
+      spin.value = withRepeat(
+        withTiming(360, { duration: 1050, easing: Easing.linear }),
+        -1,
+        false,
+      );
+    }
 
     const timer = setTimeout(() => {
-      Animated.timing(fade, {
-        toValue: 0,
-        duration: 320,
-        useNativeDriver: true,
-      }).start(() => onFinish());
-    }, 1500);
+      dismiss();
+    }, 1450);
 
     return () => {
-      loop?.stop();
       clearTimeout(timer);
+      cancelAnimation(spin);
+      cancelAnimation(fade);
+      cancelAnimation(logoScale);
     };
-  }, [fade, motionEnabled, onFinish, spin]);
+  }, [dismiss, fade, logoScale, motionEnabled, spin]);
 
-  const rotate = spin.interpolate({
-    inputRange: [0, 1],
-    outputRange: ["0deg", "360deg"],
-  });
+  const containerStyle = useAnimatedStyle(() => ({
+    opacity: fade.value,
+  }));
+
+  const logoStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: logoScale.value }],
+  }));
+
+  const spinnerStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${spin.value}deg` }],
+  }));
 
   return (
     <Animated.View
       style={[
         styles.container,
-        { opacity: fade, backgroundColor: theme.background },
+        { backgroundColor: theme.background },
+        containerStyle,
       ]}
     >
-      <Pressable style={styles.pressable} onPress={onFinish}>
+      <Pressable style={styles.pressable} onPress={dismiss}>
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
           <Svg width="100%" height="100%" viewBox="0 0 400 840" preserveAspectRatio="none">
             <Defs>
@@ -111,7 +140,7 @@ export function SplashOverlay({ onFinish }: Props) {
           </Svg>
         </View>
 
-        <View style={styles.centerContent}>
+        <Animated.View style={[styles.centerContent, logoStyle]}>
           <View style={styles.logoStage}>
             <View
               style={[
@@ -158,10 +187,10 @@ export function SplashOverlay({ onFinish }: Props) {
           >
             Smart Calculator for a Smarter You
           </Text>
-        </View>
+        </Animated.View>
 
         <View style={styles.footer}>
-          <Animated.View style={{ transform: [{ rotate }] }}>
+          <Animated.View style={spinnerStyle}>
             <Svg width={36} height={36} viewBox="0 0 36 36">
               <Circle
                 cx="18"

@@ -1,10 +1,9 @@
-import React from "react";
-import { StyleSheet, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AnimatedPressable } from "@/components/ui/AnimatedPressable";
 import { ScreenId } from "@/constants/calc-theme";
 import { FontFamily } from "@/constants/typography";
 import { useAppTheme } from "@/context/ThemeContext";
-import { AnimatedPressable } from "@/components/ui/AnimatedPressable";
+import { Ionicons } from "@expo/vector-icons";
+import { StyleSheet, Text, View } from "react-native";
 
 interface Props {
   activeScreen: ScreenId;
@@ -17,10 +16,36 @@ const TABS: {
   icon: keyof typeof Ionicons.glyphMap;
   activeIcon: keyof typeof Ionicons.glyphMap;
 }[] = [
-  { id: "Home", label: "Home", icon: "home-outline", activeIcon: "home" },
-  { id: "History", label: "History", icon: "time-outline", activeIcon: "time" },
-  { id: "Favorites", label: "Favorites", icon: "heart-outline", activeIcon: "heart" },
-  { id: "Settings", label: "Settings", icon: "settings-outline", activeIcon: "settings" },
+  {
+    id: "Home",
+    label: "Home",
+    icon: "home-outline",
+    activeIcon: "home",
+  },
+  {
+    id: "History",
+    label: "History",
+    icon: "time-outline",
+    activeIcon: "time",
+  },
+  {
+    id: "Tools",
+    label: "Tools",
+    icon: "grid-outline",
+    activeIcon: "grid",
+  },
+  {
+    id: "Favorites",
+    label: "Favorites",
+    icon: "heart-outline",
+    activeIcon: "heart",
+  },
+  {
+    id: "Settings",
+    label: "Settings",
+    icon: "settings-outline",
+    activeIcon: "settings",
+  },
 ];
 
 export function BottomTabBar({ activeScreen, onNavigate }: Props) {

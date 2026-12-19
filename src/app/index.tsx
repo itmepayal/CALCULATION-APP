@@ -32,9 +32,14 @@ import {
   PercentageTipScreen,
   UnitConverterScreen,
 } from "@/components/ToolsScreens";
+import { AnimatedPressable } from "@/components/ui/AnimatedPressable";
+import {
+  AnimatedListItem,
+  AnimatedScreenWrapper,
+  type ScreenTransitionType,
+} from "@/components/ui/animation";
 import { DramaticIcon3D, TactilePressable3D } from "@/components/ui/Dramatic3D";
 import { AppAlert, AppToast } from "@/components/ui/FeedbackHost";
-import { useMotionPreferences } from "@/components/ui/useMotionPreferences";
 import {
   getThemeGradients,
   HistoryItem,
@@ -47,13 +52,11 @@ import {
 import { FontFamily } from "@/constants/typography";
 import { useAppTheme } from "@/context/ThemeContext";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { BackHandler, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Animated, { FadeInRight, FadeOutLeft, ReduceMotion } from "react-native-reanimated";
-import { MOTION } from "@/constants/motion";
 
 type HomeTile = {
   id: ScreenId;
@@ -122,6 +125,7 @@ const HOME_TILES: HomeTile[] = [
 const TAB_SCREENS = new Set<ScreenId>([
   "Home",
   "History",
+  "Tools",
   "Favorites",
   "Settings",
 ]);
@@ -130,14 +134,72 @@ const HISTORY_STORAGE_KEY = "@calcpro/history_v1";
 const FAVORITE_TOOLS_KEY = "@calcpro/favorite_tools_v1";
 
 export default function CalcProApp() {
-  const { isDark, accent, accentText, accentConfig, theme, resetPreferences } = useAppTheme();
-  const { motionEnabled } = useMotionPreferences();
+  const {
+    isDark,
+    accent,
+    accentText,
+    accentConfig,
+    theme,
+    resetPreferences,
+    triggerHaptic,
+  } = useAppTheme();
   const gradients = getThemeGradients(theme, accentConfig);
   const [showSplash, setShowSplash] = useState(true);
   const [screen, setScreen] = useState<ScreenId>("Home");
+  const [transitionType, setTransitionType] =
+    useState<ScreenTransitionType>("tab");
+  const historyStackRef = useRef<ScreenId[]>([]);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [favoriteTools, setFavoriteTools] = useState<ScreenId[]>([]);
   const [seedExpr, setSeedExpr] = useState("");
+
+  const navigateTo = useCallback((next: ScreenId) => {
+    setScreen((prev) => {
+      if (prev === next) return prev;
+      if (TAB_SCREENS.has(next)) {
+        historyStackRef.current = [];
+        setTransitionType("tab");
+        return next;
+      }
+      if (next === "Home") {
+        historyStackRef.current = [];
+        setTransitionType("pop");
+        return "Home";
+      }
+      // Prevent duplicate back-to-back entries in stack
+      const stack = historyStackRef.current;
+      if (stack.length > 0 && stack[stack.length - 1] === next) {
+        stack.pop();
+        setTransitionType("pop");
+      } else {
+        stack.push(prev);
+        setTransitionType("push");
+      }
+      return next;
+    });
+  }, []);
+
+  const goBack = useCallback(() => {
+    setScreen((prev) => {
+      if (prev === "Home") return prev;
+      const previous = historyStackRef.current.pop() ?? "Home";
+      setTransitionType(
+        TAB_SCREENS.has(prev) && TAB_SCREENS.has(previous) ? "tab" : "pop",
+      );
+      return previous;
+    });
+  }, []);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (screen === "Home") {
+        return false;
+      }
+      goBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [goBack, screen]);
 
   useEffect(() => {
     AsyncStorage.getItem(HISTORY_STORAGE_KEY)
@@ -159,7 +221,7 @@ export default function CalcProApp() {
       .catch(() => {});
   }, []);
 
-  const toggleFavoriteTool = (id: ScreenId) => {
+  const toggleFavoriteTool = useCallback((id: ScreenId) => {
     setFavoriteTools((prev) => {
       const next = prev.includes(id)
         ? prev.filter((item) => item !== id)
@@ -169,63 +231,74 @@ export default function CalcProApp() {
       );
       return next;
     });
-  };
+  }, []);
 
-  const updateHistory = (updater: (prev: HistoryItem[]) => HistoryItem[]) => {
-    setHistory((prev) => {
-      const next = updater(prev);
-      AsyncStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next)).catch(
-        () => {},
+  const updateHistory = useCallback(
+    (updater: (prev: HistoryItem[]) => HistoryItem[]) => {
+      setHistory((prev) => {
+        const next = updater(prev);
+        AsyncStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next)).catch(
+          () => {},
+        );
+        return next;
+      });
+    },
+    [],
+  );
+
+  const saveHistory = useCallback(
+    (expression: string, result: string, category = "Standard") => {
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString([], {
+        hour: "numeric",
+        minute: "2-digit",
+      });
+      updateHistory((prev) => [
+        {
+          id: String(Date.now()),
+          expression,
+          result,
+          time: `Today, ${timeStr}`,
+          favorite: false,
+          pinned: false,
+          category,
+        },
+        ...prev,
+      ]);
+    },
+    [updateHistory],
+  );
+
+  const toggleFavorite = useCallback(
+    (id: string) => {
+      updateHistory((prev) =>
+        prev.map((item) =>
+          item.id === id ? { ...item, favorite: !item.favorite } : item,
+        ),
       );
-      return next;
-    });
-  };
+    },
+    [updateHistory],
+  );
 
-  const saveHistory = (
-    expression: string,
-    result: string,
-    category = "Standard",
-  ) => {
-    const now = new Date();
-    const timeStr = now.toLocaleTimeString([], {
-      hour: "numeric",
-      minute: "2-digit",
-    });
-    updateHistory((prev) => [
-      {
-        id: String(Date.now()),
-        expression,
-        result,
-        time: `Today, ${timeStr}`,
-        favorite: false,
-        pinned: false,
-        category,
-      },
-      ...prev,
-    ]);
-  };
+  const togglePin = useCallback(
+    (id: string) => {
+      updateHistory((prev) =>
+        prev.map((item) =>
+          item.id === id ? { ...item, pinned: !item.pinned } : item,
+        ),
+      );
+    },
+    [updateHistory],
+  );
 
-  const toggleFavorite = (id: string) => {
-    updateHistory((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, favorite: !item.favorite } : item,
-      ),
-    );
-  };
+  const deleteEntry = useCallback(
+    (id: string) => {
+      updateHistory((prev) => prev.filter((item) => item.id !== id));
+    },
+    [updateHistory],
+  );
 
-  const togglePin = (id: string) => {
-    updateHistory((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, pinned: !item.pinned } : item,
-      ),
-    );
-  };
-
-  const deleteEntry = (id: string) => {
-    updateHistory((prev) => prev.filter((item) => item.id !== id));
-  };
-
-  const clearHistory = () => {
+  const clearHistory = useCallback(() => {
     AppAlert.confirm({
       type: "warning",
       title: "Clear History?",
@@ -238,17 +311,17 @@ export default function CalcProApp() {
         AppToast.success("Calculation history cleared");
       },
     });
-  };
+  }, [updateHistory]);
 
-  const clearAllData = async () => {
+  const clearAllData = useCallback(async () => {
     await AsyncStorage.clear();
     setHistory([]);
     setFavoriteTools([]);
     setSeedExpr("");
     resetPreferences();
-    setScreen("Home");
+    navigateTo("Home");
     AppToast.success("All app data cleared from this device");
-  };
+  }, [navigateTo, resetPreferences]);
 
   const renderHome = () => (
     <View style={styles.homeRoot}>
@@ -260,72 +333,75 @@ export default function CalcProApp() {
       </View>
 
       {/* Featured Standard Calculator Card */}
-      <TactilePressable3D
-        onPress={() => {
-          setSeedExpr("");
-          setScreen("Calculator");
-        }}
-        style={[
-          styles.heroCard,
-          {
-            backgroundColor: theme.heroCardBg,
-            borderColor: accentConfig.softBorder,
-          },
-          !isDark && Shadows.card,
-        ]}
-      >
-        <LinearGradient
-          colors={gradients.iconContainer}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
+      <AnimatedListItem index={0} enableLayout={false}>
+        <TactilePressable3D
+          onPress={() => {
+            triggerHaptic("light");
+            setSeedExpr("");
+            navigateTo("Calculator");
+          }}
           style={[
-            styles.heroIconWrap,
+            styles.heroCard,
             {
+              backgroundColor: theme.heroCardBg,
               borderColor: accentConfig.softBorder,
             },
+            !isDark && Shadows.card,
           ]}
         >
-          <View style={styles.miniCalcGrid}>
-            <View
-              style={[styles.miniCell, { backgroundColor: theme.heroCellBg }]}
+          <LinearGradient
+            colors={gradients.iconContainer}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[
+              styles.heroIconWrap,
+              {
+                borderColor: accentConfig.softBorder,
+              },
+            ]}
+          >
+            <View style={styles.miniCalcGrid}>
+              <View
+                style={[styles.miniCell, { backgroundColor: theme.heroCellBg }]}
+              >
+                <Text style={[styles.miniSym, { color: theme.text }]}>+</Text>
+              </View>
+              <View
+                style={[styles.miniCell, { backgroundColor: theme.heroCellBg }]}
+              >
+                <Text style={[styles.miniSym, { color: theme.text }]}>−</Text>
+              </View>
+              <View
+                style={[styles.miniCell, { backgroundColor: theme.heroCellBg }]}
+              >
+                <Text style={[styles.miniSym, { color: theme.text }]}>×</Text>
+              </View>
+              <View style={[styles.miniCell, { backgroundColor: accent }]}>
+                <Text style={[styles.miniSym, { color: accentText }]}>=</Text>
+              </View>
+            </View>
+          </LinearGradient>
+          <View style={{ flex: 1 }}>
+            <Text
+              style={[styles.heroTitle, { color: theme.text }]}
+              numberOfLines={1}
             >
-              <Text style={[styles.miniSym, { color: theme.text }]}>+</Text>
-            </View>
-            <View
-              style={[styles.miniCell, { backgroundColor: theme.heroCellBg }]}
+              Standard Calculator
+            </Text>
+            <Text
+              style={[styles.heroSubtitle, { color: theme.textSecondary }]}
+              numberOfLines={1}
             >
-              <Text style={[styles.miniSym, { color: theme.text }]}>−</Text>
-            </View>
-            <View
-              style={[styles.miniCell, { backgroundColor: theme.heroCellBg }]}
-            >
-              <Text style={[styles.miniSym, { color: theme.text }]}>×</Text>
-            </View>
-            <View style={[styles.miniCell, { backgroundColor: accent }]}>
-              <Text style={[styles.miniSym, { color: accentText }]}>=</Text>
-            </View>
+              Quick & Easy
+            </Text>
           </View>
-        </LinearGradient>
-        <View style={{ flex: 1 }}>
-          <Text
-            style={[styles.heroTitle, { color: theme.text }]}
-            numberOfLines={1}
-          >
-            Standard Calculator
-          </Text>
-          <Text
-            style={[styles.heroSubtitle, { color: theme.textSecondary }]}
-            numberOfLines={1}
-          >
-            Quick & Easy
-          </Text>
-        </View>
-        <Ionicons
-          name="chevron-forward"
-          size={20}
-          color={theme.textSecondary}
-        />
-      </TactilePressable3D>
+          <Ionicons
+            name="chevron-forward"
+            size={20}
+            color={theme.textSecondary}
+          />
+        </TactilePressable3D>
+      </AnimatedListItem>
 
       {/* 3x3 Equal-Size Tool Grid */}
       <View style={styles.grid}>
@@ -333,15 +409,19 @@ export default function CalcProApp() {
           <View key={rowStart} style={styles.gridRow}>
             {HOME_TILES.slice(rowStart, rowStart + 3).map((tile, idx) => {
               const tileColor = theme.tileColors[tile.colorKey];
+              const tileIndex = rowStart + idx;
               return (
-                <View
-                  key={`${tile.label}-${rowStart + idx}`}
+                <AnimatedListItem
+                  key={`${tile.label}-${tileIndex}`}
+                  index={Math.min(tileIndex + 1, 6)}
+                  enableLayout={false}
                   style={styles.tileWrap}
                 >
                   <TactilePressable3D
                     onPress={() => {
+                      triggerHaptic("light");
                       setSeedExpr("");
-                      setScreen(tile.id);
+                      navigateTo(tile.id);
                     }}
                     style={[
                       styles.tileCard,
@@ -369,8 +449,11 @@ export default function CalcProApp() {
                     </View>
                   </TactilePressable3D>
                   {favoriteTools.includes(tile.id) && (
-                    <Pressable
-                      onPress={() => toggleFavoriteTool(tile.id)}
+                    <AnimatedPressable
+                      onPress={() => {
+                        triggerHaptic("light");
+                        toggleFavoriteTool(tile.id);
+                      }}
                       hitSlop={8}
                       accessibilityLabel={`Remove ${tile.label.replace("\n", " ")} from favorites`}
                       style={{
@@ -382,9 +465,9 @@ export default function CalcProApp() {
                       }}
                     >
                       <Ionicons name="star" size={17} color={accent} />
-                    </Pressable>
+                    </AnimatedPressable>
                   )}
-                </View>
+                </AnimatedListItem>
               );
             })}
           </View>
@@ -435,7 +518,10 @@ export default function CalcProApp() {
           ).map((m) => (
             <TactilePressable3D
               key={m.id}
-              onPress={() => setScreen(m.id)}
+              onPress={() => {
+                triggerHaptic("light");
+                navigateTo(m.id);
+              }}
               style={[
                 styles.quickModulePill,
                 {
@@ -469,26 +555,26 @@ export default function CalcProApp() {
             initialExpression={seedExpr}
             onNavigate={(s) => {
               setSeedExpr("");
-              setScreen(s);
+              navigateTo(s);
             }}
             onSaveHistory={saveHistory}
           />
         );
       case "Graph":
-        return <GraphCalculator onNavigate={setScreen} />;
+        return <GraphCalculator onNavigate={navigateTo} />;
       case "History":
       case "Favorites":
         return (
           <HistoryScreen
             mode={screen}
             history={history}
-            onBack={() => setScreen("Home")}
+            onBack={goBack}
             onToggleFavorite={toggleFavorite}
             onTogglePin={togglePin}
             onDeleteEntry={deleteEntry}
             onSelectExpression={(expr) => {
               setSeedExpr(expr);
-              setScreen("Calculator");
+              navigateTo("Calculator");
             }}
             onClearHistory={clearHistory}
           />
@@ -496,58 +582,62 @@ export default function CalcProApp() {
       case "Settings":
         return (
           <SettingsScreen
-            onNavigate={setScreen}
+            onNavigate={navigateTo}
             onClearAllData={clearAllData}
           />
         );
       case "UnitConverter":
-        return <UnitConverterScreen onNavigate={setScreen} />;
+        return <UnitConverterScreen onNavigate={navigateTo} />;
       case "CurrencyConverter":
-        return <CurrencyConverterScreen onNavigate={setScreen} />;
+        return <CurrencyConverterScreen onNavigate={navigateTo} />;
       case "Loan":
         return (
           <LoanCalculatorScreen
-            onNavigate={setScreen}
+            onNavigate={navigateTo}
             isFavorite={favoriteTools.includes("Loan")}
             onToggleFavorite={() => toggleFavoriteTool("Loan")}
           />
         );
       case "PercentageTip":
         return (
-          <PercentageTipScreen initialTab="Percentage" onNavigate={setScreen} />
+          <PercentageTipScreen
+            initialTab="Percentage"
+            onNavigate={navigateTo}
+          />
         );
       case "Tip":
-        return <PercentageTipScreen initialTab="Tip" onNavigate={setScreen} />;
+        return <PercentageTipScreen initialTab="Tip" onNavigate={navigateTo} />;
       case "BMI":
-        return <BMICalculatorScreen onNavigate={setScreen} />;
+        return <BMICalculatorScreen onNavigate={navigateTo} />;
       case "Age":
-        return <AgeCalculatorScreen onNavigate={setScreen} />;
+        return <AgeCalculatorScreen onNavigate={navigateTo} />;
+      case "Tools":
       case "MoreTools":
-        return <MoreToolsScreen onNavigate={setScreen} />;
+        return <MoreToolsScreen onNavigate={navigateTo} />;
       case "MathSolver":
-        return <MathSolverScreen onNavigate={setScreen} />;
+        return <MathSolverScreen onNavigate={navigateTo} />;
       case "GSTCalculator":
-        return <GSTCalculatorScreen onNavigate={setScreen} />;
+        return <GSTCalculatorScreen onNavigate={navigateTo} />;
       case "SIPCalculator":
-        return <SIPCalculatorScreen onNavigate={setScreen} />;
+        return <SIPCalculatorScreen onNavigate={navigateTo} />;
       case "BusinessCalculator":
-        return <BusinessCalculatorScreen onNavigate={setScreen} />;
+        return <BusinessCalculatorScreen onNavigate={navigateTo} />;
       case "InterestCalculator":
-        return <InterestCalculatorScreen onNavigate={setScreen} />;
+        return <InterestCalculatorScreen onNavigate={navigateTo} />;
       case "SpecializedHub":
-        return <SpecializedHubScreen onNavigate={setScreen} />;
+        return <SpecializedHubScreen onNavigate={navigateTo} />;
       case "Notebook":
-        return <NotebookScreen onNavigate={setScreen} />;
+        return <NotebookScreen onNavigate={navigateTo} />;
       case "NaturalMath":
-        return <NaturalMathScreen onNavigate={setScreen} />;
+        return <NaturalMathScreen onNavigate={navigateTo} />;
       case "AboutApp":
-        return <AboutAppScreen onNavigate={setScreen} />;
+        return <AboutAppScreen onNavigate={navigateTo} />;
       case "ShareApp":
-        return <ShareAppScreen onNavigate={setScreen} />;
+        return <ShareAppScreen onNavigate={navigateTo} />;
       case "RateUs":
-        return <RateUsScreen onNavigate={setScreen} />;
+        return <RateUsScreen onNavigate={navigateTo} />;
       case "PrivacyPolicy":
-        return <PrivacyPolicyScreen onNavigate={setScreen} />;
+        return <PrivacyPolicyScreen onNavigate={navigateTo} />;
     }
   };
 
@@ -558,17 +648,15 @@ export default function CalcProApp() {
           style={[styles.phoneFrame, { backgroundColor: theme.background }]}
         >
           <View style={styles.screenTransitionHost}>
-            <Animated.View
-              key={screen}
-              entering={motionEnabled ? FadeInRight.duration(MOTION.screenEnterMs).reduceMotion(ReduceMotion.System) : undefined}
-              exiting={motionEnabled ? FadeOutLeft.duration(MOTION.screenExitMs).reduceMotion(ReduceMotion.System) : undefined}
-              style={styles.screenTransition}
+            <AnimatedScreenWrapper
+              screenKey={screen}
+              transitionType={transitionType}
             >
               {renderActiveScreen()}
-            </Animated.View>
+            </AnimatedScreenWrapper>
           </View>
           {TAB_SCREENS.has(screen) && (
-            <BottomTabBar activeScreen={screen} onNavigate={setScreen} />
+            <BottomTabBar activeScreen={screen} onNavigate={navigateTo} />
           )}
         </View>
       </SafeAreaView>
