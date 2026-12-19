@@ -17,10 +17,6 @@ import {
   ShareAppScreen,
 } from "@/components/InfoScreens";
 import { MathSolverScreen } from "@/components/MathSolverScreen";
-import {
-  NaturalMathScreen,
-  NotebookScreen,
-} from "@/components/ProductivityScreens";
 import { SpecializedHubScreen } from "@/components/SpecializedHub";
 import { SplashOverlay } from "@/components/SplashOverlay";
 import {
@@ -500,16 +496,6 @@ export default function CalcProApp() {
                 label: "10-Cat Hub",
                 icon: "grid-outline",
               },
-              {
-                id: "Notebook",
-                label: "Notebook",
-                icon: "document-text-outline",
-              },
-              {
-                id: "NaturalMath",
-                label: "NL Math",
-                icon: "chatbubble-ellipses-outline",
-              },
             ] as {
               id: ScreenId;
               label: string;
@@ -626,10 +612,6 @@ export default function CalcProApp() {
         return <InterestCalculatorScreen onNavigate={navigateTo} />;
       case "SpecializedHub":
         return <SpecializedHubScreen onNavigate={navigateTo} />;
-      case "Notebook":
-        return <NotebookScreen onNavigate={navigateTo} />;
-      case "NaturalMath":
-        return <NaturalMathScreen onNavigate={navigateTo} />;
       case "AboutApp":
         return <AboutAppScreen onNavigate={navigateTo} />;
       case "ShareApp":

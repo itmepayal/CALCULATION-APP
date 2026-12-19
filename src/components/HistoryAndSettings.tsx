@@ -583,7 +583,7 @@ export function SettingsScreen({
       type: "warning",
       title: "Clear All Data?",
       message:
-        "History, notebook entries, favorites, currency and unit preferences, cached rates, and app settings will be permanently removed from this device.",
+        "History, favorites, currency and unit preferences, cached rates, and app settings will be permanently removed from this device.",
       confirmText: "Delete",
       cancelText: "Cancel",
       destructive: true,

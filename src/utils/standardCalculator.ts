@@ -23,6 +23,9 @@ export interface KeyResult {
   limitReached?: boolean;
 }
 
+const TRAILING_OPERATOR_RE = /[+\-−×÷]$/;
+const ENTRY_BOUNDARY_RE = /[+−×÷(]/;
+
 const formatResult = (value: Decimal, precision: PrecisionMode): string =>
   precision === "auto"
     ? value.toSignificantDigits(10, Decimal.ROUND_HALF_UP).toString()
@@ -111,7 +114,7 @@ export function standardDisplay(state: StandardCalculatorState, precision: Preci
   try {
     if (state.justEvaluated) return formatResult(new Decimal(state.exactResult), precision);
     if (!state.expression.trim() || /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(state.expression)) return "";
-    if (/[+\-×÷]$/.test(state.expression)) return "";
+    if (/[+\-−×÷]$/.test(state.expression)) return "";
     let depth = 0;
     for (const char of state.expression) {
       if (char === "(") depth += 1;
@@ -135,7 +138,7 @@ function currentEntryBounds(expression: string): { start: number; end: number; t
   while (start > 0 && /[\d.]/.test(expression[start - 1])) start -= 1;
   if (start < end && expression[start - 1] === "-") {
     const beforeSign = expression[start - 2];
-    if (start === 1 || /[+×÷(]/.test(beforeSign ?? "")) start -= 1;
+    if (start === 1 || ENTRY_BOUNDARY_RE.test(beforeSign ?? "")) start -= 1;
   }
   return { start, end, text: expression.slice(start, end) };
 }
@@ -154,6 +157,7 @@ function toggleCurrentSign(expression: string): string {
   if (!expression) return "-";
   const wrapped = expression.match(/^(.*)\((-?\d*\.?\d*)\)$/);
   if (wrapped) return `${wrapped[1]}${wrapped[2].startsWith("-") ? wrapped[2].slice(1) : `(-${wrapped[2]})`}`;
+  if (expression.endsWith("%") || expression.endsWith(")")) return expression;
   const { start, text } = currentEntryBounds(expression);
   if (!text) return `${expression}-`;
   if (new Decimal(text).isZero()) return expression;
@@ -205,15 +209,16 @@ export function pressStandardKey(
     if (next.justEvaluated) {
       next.expression = key;
       next.justEvaluated = false;
-    } else if (currentDigitCount(expression) >= 15) {
-      return { state: next, limitReached: true };
+    } else if (currentDigitCount(expression) >= 15 || expression.endsWith("%")) {
+      return { state: next, limitReached: expression.endsWith("%") ? false : true };
     } else {
-      const { start, text } = currentEntryBounds(expression);
-      const digit = text === "0" && !expression.includes(".") ? key : key;
-      const { end } = currentEntryBounds(expression);
-      next.expression = text === "0" && !text.includes(".")
-        ? `${expression.slice(0, start)}${digit}${expression.slice(end)}`
-        : `${expression.slice(0, end)}${digit}${expression.slice(end)}`;
+      const { start, end, text } = currentEntryBounds(expression);
+      if (text === "0" || text === "-0") {
+        const prefix = text === "-0" ? "-" : "";
+        next.expression = `${expression.slice(0, start)}${prefix}${key}${expression.slice(end)}`;
+      } else {
+        next.expression = `${expression.slice(0, end)}${key}${expression.slice(end)}`;
+      }
     }
     next.error = "";
     next.historySaved = false;
@@ -221,6 +226,7 @@ export function pressStandardKey(
   }
   if (key === ".") {
     const source = next.justEvaluated ? "" : next.expression;
+    if (source.endsWith("%")) return { state: next };
     const { text } = currentEntryBounds(source);
     if (text.includes(".")) return { state: next };
     const { end } = currentEntryBounds(source);
@@ -230,7 +236,7 @@ export function pressStandardKey(
     return { state: next };
   }
   if (key === "DEL") {
-    if (next.justEvaluated) return { state: { ...next, expression: "0", exactResult: "0", justEvaluated: false, repeatOperator: null, repeatOperand: null } };
+    if (next.justEvaluated) return { state: { ...next, expression: "0", exactResult: "0", justEvaluated: false, error: "", repeatOperator: null, repeatOperand: null } };
     next.expression = next.expression.slice(0, -1);
     if (!next.expression || next.expression === "-") next.expression = "0";
     next.error = "";
@@ -251,7 +257,7 @@ export function pressStandardKey(
     if (next.justEvaluated) {
       next.expression = `${next.exactResult}%`;
       next.justEvaluated = false;
-    } else if (!next.expression || /[+\-×÷]$/.test(next.expression)) return { state: next };
+    } else if (!next.expression || TRAILING_OPERATOR_RE.test(next.expression) || next.expression.endsWith("%") || next.expression.endsWith("(")) return { state: next };
     else next.expression += "%";
     return { state: next };
   }
@@ -262,7 +268,9 @@ export function pressStandardKey(
     if (!next.expression) {
       if (operator !== "−") return { state: next };
       next.expression = "-";
-    } else if (/[+\-×÷]$/.test(next.expression)) {
+    } else if (next.expression === "-" || next.expression === "−") {
+      if (operator !== "−") return { state: next };
+    } else if (TRAILING_OPERATOR_RE.test(next.expression)) {
       next.expression = `${next.expression.slice(0, -1)}${key}`;
     } else {
       next.expression += key;
@@ -278,7 +286,7 @@ export function pressStandardKey(
   if (key === "MR") {
     const memory = new Decimal(next.memory).toString();
     if (next.justEvaluated || !next.expression || next.expression === "0") next.expression = memory;
-    else if (/[+\-×÷]$/.test(next.expression)) next.expression += memory;
+    else if (TRAILING_OPERATOR_RE.test(next.expression)) next.expression += memory;
     else next.expression = replaceCurrentEntry(next.expression, memory);
     next.justEvaluated = false;
     next.error = "";
@@ -286,7 +294,7 @@ export function pressStandardKey(
   }
   if (key === "=") {
     if (next.error) return { state: next };
-    if (!next.expression.trim() || /[+\-×÷]$/.test(next.expression)) return { state: next };
+    if (!next.expression.trim() || TRAILING_OPERATOR_RE.test(next.expression)) return { state: next };
     if (next.justEvaluated && next.repeatOperator && next.repeatOperand !== null) {
       try {
         next.exactResult = applyOperator(new Decimal(next.exactResult), next.repeatOperator, new Decimal(next.repeatOperand)).toString();
@@ -304,9 +312,10 @@ export function pressStandardKey(
       next.repeatOperator = operation?.operator ?? null;
       if (operation) {
         const left = evaluateStandardExpression(next.expression.slice(0, operation.index));
-        const rightText = next.expression.slice(operation.index + 1);
+        const rightText = next.expression.slice(operation.index + 1).trim();
         const right = evaluateStandardExpression(rightText);
-        const isRelativePercent = rightText.trim().endsWith("%") && (operation.operator === "+" || operation.operator === "−");
+        const isStandalonePercent = /^(?:-?(?:\d+(?:\.\d*)?|\.\d+)%|\(-?(?:\d+(?:\.\d*)?|\.\d+)%\))$/.test(rightText);
+        const isRelativePercent = isStandalonePercent && (operation.operator === "+" || operation.operator === "−");
         next.repeatOperand = (isRelativePercent ? left.mul(right) : right).toString();
       } else {
         next.repeatOperand = null;

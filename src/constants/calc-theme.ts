@@ -725,8 +725,6 @@ export type ScreenId =
   | "BusinessCalculator"
   | "InterestCalculator"
   | "SpecializedHub"
-  | "Notebook"
-  | "NaturalMath"
   | "AboutApp"
   | "ShareApp"
   | "RateUs"

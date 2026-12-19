@@ -21,6 +21,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   FadeIn,
@@ -356,6 +357,7 @@ export function ThemedBottomSheet({
 export function FeedbackHost() {
   const { accent, accentText, theme } = useAppTheme();
   const { motionEnabled } = useMotionPreferences();
+  const insets = useSafeAreaInsets();
   const [alertState, setAlertState] = useState<AlertOptions | null>(null);
   const [toastState, setToastState] = useState<ToastOptions | null>(null);
 
@@ -372,7 +374,7 @@ export function FeedbackHost() {
     if (!toastState) return;
     const timer = setTimeout(
       () => setToastState(null),
-      toastState.durationMs ?? 2400,
+      toastState.durationMs ?? 2500,
     );
     return () => clearTimeout(timer);
   }, [toastState]);
@@ -520,7 +522,9 @@ export function FeedbackHost() {
           pointerEvents="box-none"
           style={[
             styles.toastWrap,
-            toastState.position === "top" ? styles.toastTop : styles.toastBottom,
+            toastState.position === "top"
+              ? { top: Math.max(56, insets.top + 12) }
+              : { bottom: Math.max(24, insets.bottom + 16) },
           ]}
         >
           <View

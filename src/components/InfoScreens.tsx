@@ -796,7 +796,7 @@ const PRIVACY_SECTIONS: { title: string; body: string }[] = [
   },
   {
     title: "2. Data stored on your device",
-    body: `${APP_NAME} stores calculation history, favorite tools, notebook entries, graph history, unit-converter preferences, currency history and preferences, cached exchange rates, and app settings locally on your device using AsyncStorage. This app data is not sent to our servers or shared with anyone.`,
+    body: `${APP_NAME} stores calculation history, favorite tools, graph history, unit-converter preferences, currency history and preferences, cached exchange rates, and app settings locally on your device using AsyncStorage. This app data is not sent to our servers or shared with anyone.`,
   },
   {
     title: "3. Network usage",
@@ -808,7 +808,7 @@ const PRIVACY_SECTIONS: { title: string; body: string }[] = [
   },
   {
     title: "5. Data deletion",
-    body: "You can delete saved app data by clearing calculation history, clearing notebook contents, using Clear All Data in Settings, or uninstalling the app. Clear All Data removes app data stored on this device, including history, favorites, notes, preferences, and cached rates.",
+    body: "You can delete saved app data by clearing calculation history, using Clear All Data in Settings, or uninstalling the app. Clear All Data removes app data stored on this device, including history, favorites, preferences, and cached rates.",
   },
   {
     title: "6. Children",

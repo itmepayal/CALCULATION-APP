@@ -199,13 +199,23 @@ export function Calculators({
     if (!isSci) return standardDisplay(standardState, precision);
     return evaluateCalculatorPreview(expression, angleMode, precision) ?? "";
   }, [angleMode, expression, isSci, precision, standardState]);
-  const displayResult = !isSci
-    ? standardState.justEvaluated
-      ? standardDisplay(standardState, precision)
-      : liveResult
-    : justEvaluated
-      ? result
-      : liveResult;
+  const displayResult = useMemo(() => {
+    if (!isSci) {
+      return standardState.justEvaluated
+        ? standardDisplay(standardState, precision)
+        : liveResult;
+    }
+    if (!justEvaluated) return liveResult;
+    if (!expression.trim()) return result;
+    try {
+      return evaluateExpression(expression.trim(), angleMode, precision);
+    } catch (error) {
+      if (error instanceof Error && /division by zero/i.test(error.message)) {
+        return "Can't divide by zero";
+      }
+      return "Error";
+    }
+  }, [angleMode, expression, isSci, justEvaluated, liveResult, precision, result, standardState]);
   const numericResult = Number(displayResult);
   let exactFractionValue: string | null = null;
   if (!isSci && showFraction) {
@@ -242,7 +252,15 @@ export function Calculators({
       setExpression(outcome.state.expression);
       return;
     }
-    const cur = Number.isFinite(numericResult) ? numericResult : 0;
+    let cur = Number.isFinite(numericResult) && displayResult !== "" ? numericResult : NaN;
+    if (!Number.isFinite(cur)) {
+      try {
+        cur = Number(evaluateExpression(expression.trim() || result, angleMode, precision));
+      } catch {
+        cur = 0;
+      }
+    }
+    if (!Number.isFinite(cur)) cur = 0;
     if (op === "MC") {
       setMemoryVal(0);
       AppToast.info("Memory cleared");
@@ -314,6 +332,12 @@ export function Calculators({
     }
 
     if (key === "±") {
+      if (justEvaluated) {
+        setJustEvaluated(false);
+        const safe = result === "Error" ? "0" : result;
+        setExpression(safe.startsWith("-") ? safe.slice(1) : safe === "0" ? "0" : `-${safe}`);
+        return;
+      }
       setJustEvaluated(false);
       setExpression((prev) => {
         if (!prev) return "-";
@@ -350,10 +374,34 @@ export function Calculators({
           );
         }
         setJustEvaluated(true);
-      } catch {
-        setResult("Error");
+      } catch (error) {
+        const message =
+          error instanceof Error && /division by zero/i.test(error.message)
+            ? "Can't divide by zero"
+            : "Error";
+        setResult(message);
         setJustEvaluated(true);
       }
+      return;
+    }
+
+    if (key === "1/x") {
+      if (justEvaluated) {
+        const safe = result === "Error" ? "0" : result;
+        setJustEvaluated(false);
+        setExpression(safe.startsWith("-") ? `1÷(${safe})` : `1÷${safe}`);
+        return;
+      }
+      setExpression((prev) => {
+        if (!prev || /[+−×÷(]$/.test(prev)) return `${prev}1÷`;
+        const match = prev.match(/(?:^|[+−×÷(])(-?\d*\.?\d*|π|e)$/);
+        if (match && match[1]) {
+          const start = prev.length - match[1].length;
+          const val = match[1];
+          return `${prev.slice(0, start)}${val.startsWith("-") ? `1÷(${val})` : `1÷${val}`}`;
+        }
+        return `1÷(${prev})`;
+      });
       return;
     }
 
@@ -362,21 +410,20 @@ export function Calculators({
         ? "e"
         : key === "x²"
           ? "^2"
-          : key === "1/x"
-            ? "1÷"
-            : key === "eˣ"
-              ? "e^"
-              : key === "10ˣ"
-                ? "10^"
-                : SCI_FUNCS.has(key)
-                  ? `${key}(`
-                  : key;
+          : key === "eˣ"
+            ? "e^"
+            : key === "10ˣ"
+              ? "10^"
+              : SCI_FUNCS.has(key)
+                ? `${key}(`
+                : key;
 
     if (OPS.has(key) && key !== "=") {
       setJustEvaluated(false);
       setExpression((prev) => {
         const next = prev.trimEnd();
         if (!next) return key === "−" ? "−" : "";
+        if (next === "−" || next === "-") return key === "−" ? next : next;
         if (/[+−×÷]$/.test(next)) return `${next.slice(0, -1)}${key}`;
         return `${next}${key}`;
       });
@@ -384,9 +431,13 @@ export function Calculators({
     }
 
     if (key === ".") {
-      setJustEvaluated(false);
+      if (justEvaluated) {
+        setJustEvaluated(false);
+        setExpression("0.");
+        return;
+      }
       setExpression((prev) => {
-        const currentNumber = prev.split(/[+−×÷()]/).pop() ?? "";
+        const currentNumber = prev.split(/[+−×÷()^%!]/).pop() ?? "";
         return currentNumber.includes(".")
           ? prev
           : `${prev}${currentNumber ? "." : "0."}`;

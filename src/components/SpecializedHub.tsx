@@ -10,8 +10,22 @@ import { EmptyState, SearchField } from "@/components/ui/Primitives";
 import { ScreenId, Spacing } from "@/constants/calc-theme";
 import { FontFamily } from "@/constants/typography";
 import { useAppTheme } from "@/context/ThemeContext";
-import { factorial, gcd, lcm } from "@/utils/math";
-import { calculateStatistics, convertBase } from "@/utils/specialized";
+import { euclideanGcdSteps, lcmBigInt } from "@/utils/math";
+import { calculateCombination, calculateStatistics, convertBase } from "@/utils/specialized";
+import { circleArea, circleCircumference, regularPolygonAreaFromSide } from "@/utils/geometry";
+import { pythagoreanHypotenuse, triangleAreaFromBaseHeight, trianglePerimeter } from "@/utils/triangle";
+import { cubeMeasures, cylinderMeasures, sphereMeasures } from "@/utils/solidGeometry";
+import { attendancePercentage, calculateMarksPercentage, EXAMPLE_PERCENTAGE_SCALE, gradeForPercentage } from "@/utils/academics";
+import {
+  calculateMifflinStJeorBmr,
+  calculateTdee,
+  estimateDeurenbergBodyFatPercent,
+  estimateDrinkingWaterMl,
+  millilitersToLiters,
+  weightToKg,
+} from "@/utils/healthCalculations";
+import { calculateFuelTrip } from "@/utils/automotiveCalculations";
+import { calculateOhmsLaw, calculateRoomArea, estimateTiles } from "@/utils/roomElectrical";
 import { Ionicons } from "@expo/vector-icons";
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
@@ -62,50 +76,37 @@ const HUB_TOOLS: HubToolDef[] = [
       { key: "b", label: "Second Integer", defaultVal: "36" },
     ],
     compute: (v) => {
-      const a = Math.trunc(Number(v.a) || 0);
-      const b = Math.trunc(Number(v.b) || 0);
-      if (a === 0 && b === 0) return { label: "RESULT", value: "0" };
-      const h = gcd(a, b);
-      const l = lcm(a, b);
+      const parseInteger = (raw: string) => {
+        const value = raw.trim();
+        if (value.length > 128 || !/^[+-]?\d+$/.test(value)) throw new Error();
+        return BigInt(value);
+      };
+      let a: bigint;
+      let b: bigint;
+      try {
+        a = parseInteger(v.a);
+        b = parseInteger(v.b);
+      } catch {
+        return { label: "HCF / LCM", value: "Enter whole integers only" };
+      }
+      const { gcd: h, steps: euclidean } = euclideanGcdSteps(a, b);
+      const l = lcmBigInt(a, b);
       return {
         label: "HCF (GCD)",
-        value: String(h),
+        value: h.toString(),
+        subtitle: `${euclidean.join("\n")}${euclidean.length ? "\n" : ""}HCF = ${h}\nLCM = ${h === 0n ? "0" : `(${a} / ${h}) × ${b} = ${l}`}`,
         metrics: [
-          { label: "LCM", value: String(l) },
-          { label: "Product", value: String(a * b) },
+          { label: "LCM", value: l.toString() },
+          { label: "Product", value: (a * b).toString() },
         ],
-      };
-    },
-  },
-  {
-    id: "proportion",
-    category: "Mathematics",
-    title: "Proportion Solver (a:b = c:x)",
-    subtitle: "Solve missing term x in a/b = c/x",
-    fields: [
-      { key: "a", label: "a", defaultVal: "4" },
-      { key: "b", label: "b", defaultVal: "10" },
-      { key: "c", label: "c", defaultVal: "6" },
-    ],
-    compute: (v) => {
-      const a = Number(v.a) || 0;
-      const b = Number(v.b) || 0;
-      const c = Number(v.c) || 0;
-      const x = a !== 0 ? (b * c) / a : NaN;
-      return {
-        label: "MISSING TERM (x)",
-        value: Number.isFinite(x)
-          ? Number(x.toFixed(4)).toString()
-          : "Undefined",
-        subtitle: `${a} : ${b} = ${c} : ${Number.isFinite(x) ? Number(x.toFixed(4)) : "?"}`,
       };
     },
   },
   {
     id: "math-solver-link",
     category: "Mathematics",
-    title: "Fraction, Ratio & Equation Solver",
-    subtitle: "Step-by-step solver & simplification",
+    title: "Equation & Polynomial Solver",
+    subtitle: "Step-by-step equations and polynomial simplification",
     navigateTo: "MathSolver",
   },
   {
@@ -128,21 +129,38 @@ const HUB_TOOLS: HubToolDef[] = [
       { key: "n", label: "Polygon Sides (n ≥ 3)", defaultVal: "6" },
     ],
     compute: (v) => {
-      const r = Math.max(0, Number(v.r) || 0);
-      const w = Math.max(0, Number(v.w) || 0);
-      const n = Math.max(3, Math.trunc(Number(v.n) || 6));
-      const circleArea = Math.PI * r * r;
-      const rectArea = r * w;
-      const polyArea = (n * r * r) / (4 * Math.tan(Math.PI / n));
+      const parseDimension = (raw: string | undefined, label: string) => {
+        const input = raw?.trim() ?? "";
+        if (!input || !/^[+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(input)) {
+          throw new Error(`${label}: enter a valid non-negative number`);
+        }
+        const value = Number(input);
+        if (!Number.isFinite(value)) throw new Error(`${label}: value is outside the supported range`);
+        return value;
+      };
+      try {
+        const radius = parseDimension(v.r, "Radius / side length");
+        const width = parseDimension(v.w, "Rectangle width");
+        const sideText = (v.n ?? "").trim();
+        if (!/^\+?\d+$/.test(sideText)) throw new Error("Polygon sides must be a whole number of at least 3");
+        const sides = Number(sideText);
+        const area = circleArea(radius);
+        const perimeter = circleCircumference(radius);
+        const rectArea = radius * width;
+        if (!Number.isFinite(rectArea)) throw new Error("Rectangle area is outside the supported numeric range");
+        const polyArea = regularPolygonAreaFromSide(sides, radius);
       return {
         label: "CIRCLE AREA",
-        value: circleArea.toFixed(2),
-        subtitle: `Circumference: ${(2 * Math.PI * r).toFixed(2)}`,
+        value: area.toFixed(2),
+        subtitle: `Circumference: ${perimeter.toFixed(2)}`,
         metrics: [
           { label: "Rect Area", value: rectArea.toFixed(2) },
-          { label: `${n}-gon Area`, value: polyArea.toFixed(2) },
+          { label: `${sides}-gon Area`, value: polyArea.toFixed(2) },
         ],
       };
+      } catch (error) {
+        return { label: "CIRCLE & POLYGON AREA", value: error instanceof Error ? error.message : "Check the entered values" };
+      }
     },
   },
   {
@@ -155,17 +173,32 @@ const HUB_TOOLS: HubToolDef[] = [
       { key: "b", label: "Height (b)", defaultVal: "4" },
     ],
     compute: (v) => {
-      const a = Math.max(0, Number(v.a) || 0);
-      const b = Math.max(0, Number(v.b) || 0);
-      const c = Math.hypot(a, b);
+      const parseLeg = (raw: string | undefined, label: string) => {
+        const input = raw?.trim() ?? "";
+        if (!input || !/^[+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(input)) {
+          throw new Error(`${label} must be a valid positive number`);
+        }
+        const value = Number(input);
+        if (!Number.isFinite(value) || value <= 0) throw new Error(`${label} must be a finite, positive number`);
+        return value;
+      };
+      try {
+        const a = parseLeg(v.a, "Base");
+        const b = parseLeg(v.b, "Height");
+        const c = pythagoreanHypotenuse(a, b);
+        const area = triangleAreaFromBaseHeight(a, b);
+        const perimeter = trianglePerimeter(a, b, c);
       return {
         label: "HYPOTENUSE (c)",
         value: c.toFixed(4),
         metrics: [
-          { label: "Area", value: ((a * b) / 2).toFixed(2) },
-          { label: "Perimeter", value: (a + b + c).toFixed(2) },
+          { label: "Area", value: area.toFixed(2) },
+          { label: "Perimeter", value: perimeter.toFixed(2) },
         ],
       };
+      } catch (error) {
+        return { label: "TRIANGLE & PYTHAGOREAN", value: error instanceof Error ? error.message : "Check the entered values" };
+      }
     },
   },
   {
@@ -178,20 +211,35 @@ const HUB_TOOLS: HubToolDef[] = [
       { key: "h", label: "Cylinder Height (h)", defaultVal: "10" },
     ],
     compute: (v) => {
-      const r = Math.max(0, Number(v.r) || 0);
-      const h = Math.max(0, Number(v.h) || 0);
-      const sphereVol = (4 / 3) * Math.PI * r ** 3;
-      const cylVol = Math.PI * r * r * h;
-      const cubeVol = r ** 3;
+      const parsePositive = (raw: string | undefined, label: string) => {
+        const input = raw?.trim() ?? "";
+        if (!input || !/^[+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(input)) {
+          throw new Error(`${label} must be a valid positive number`);
+        }
+        const value = Number(input);
+        if (!Number.isFinite(value) || value <= 0) throw new Error(`${label} must be a finite, positive number`);
+        return value;
+      };
+      try {
+        const radiusOrSide = parsePositive(v.r, "Radius / cube side");
+        const height = parsePositive(v.h, "Cylinder height");
+        const sphere = sphereMeasures(radiusOrSide);
+        const cylinder = cylinderMeasures(radiusOrSide, height);
+        const cube = cubeMeasures(radiusOrSide);
       return {
         label: "CYLINDER VOLUME",
-        value: cylVol.toFixed(2),
-        subtitle: `Cylinder Surface Area: ${(2 * Math.PI * r * (r + h)).toFixed(2)}`,
+        value: cylinder.volume.toFixed(2),
+        subtitle: `Cylinder curved surface area: ${cylinder.curvedSurfaceArea.toFixed(2)} · Total surface area: ${cylinder.totalSurfaceArea.toFixed(2)}`,
         metrics: [
-          { label: "Sphere Vol", value: sphereVol.toFixed(2) },
-          { label: "Cube Vol", value: cubeVol.toFixed(2) },
+          { label: "Sphere volume", value: sphere.volume.toFixed(2) },
+          { label: "Sphere surface area", value: sphere.surfaceArea.toFixed(2) },
+          { label: "Cube volume", value: cube.volume.toFixed(2) },
+          { label: "Cube total surface area", value: cube.surfaceArea.toFixed(2) },
         ],
       };
+      } catch (error) {
+        return { label: "3D GEOMETRY", value: error instanceof Error ? error.message : "Check the entered values" };
+      }
     },
   },
 
@@ -200,7 +248,7 @@ const HUB_TOOLS: HubToolDef[] = [
     id: "gpa-cgpa",
     category: "Education",
     title: "GPA / CGPA & Marks Calculator",
-    subtitle: "Percentage, grade & 10-point CGPA estimate",
+    subtitle: "Marks percentage, example grade & clearly labeled GPA estimates",
     fields: [
       { key: "obtained", label: "Marks Obtained", defaultVal: "435" },
       { key: "total", label: "Maximum Marks", defaultVal: "500" },
@@ -208,34 +256,38 @@ const HUB_TOOLS: HubToolDef[] = [
       { key: "held", label: "Total Classes Held", defaultVal: "50" },
     ],
     compute: (v) => {
-      const obt = Math.max(0, Number(v.obtained) || 0);
-      const tot = Math.max(1, Number(v.total) || 100);
-      const pct = (obt / tot) * 100;
-      const cgpa10 = pct / 9.5;
-      const gpa4 = (pct / 100) * 4;
-      const grade =
-        pct >= 90
-          ? "A+"
-          : pct >= 80
-            ? "A"
-            : pct >= 70
-              ? "B"
-              : pct >= 60
-                ? "C"
-                : pct >= 50
-                  ? "D"
-                  : "F";
-      const att =
-        ((Number(v.attended) || 0) / Math.max(1, Number(v.held) || 1)) * 100;
+      const parseNumber = (raw: string | undefined, label: string) => {
+        const input = raw?.trim() ?? "";
+        if (!input || !/^[+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(input)) {
+          throw new Error(`${label} must be a valid non-negative number`);
+        }
+        const value = Number(input);
+        if (!Number.isFinite(value)) throw new Error(`${label} is outside the supported numeric range`);
+        return value;
+      };
+      try {
+        const obtained = parseNumber(v.obtained, "Obtained marks");
+        const maximum = parseNumber(v.total, "Maximum marks");
+        const attended = parseNumber(v.attended, "Classes attended");
+        const held = parseNumber(v.held, "Classes held");
+        const pct = calculateMarksPercentage(obtained, maximum);
+        const grade = gradeForPercentage(pct, EXAMPLE_PERCENTAGE_SCALE).grade;
+        const att = attendancePercentage(attended, held);
+        const cgpaEstimate = pct / 9.5;
+        const gpaEstimate = (pct / 100) * 4;
       return {
         label: "PERCENTAGE & GRADE",
         value: `${pct.toFixed(2)}% (${grade})`,
+        subtitle: "Grade uses an example 50/60/70/80/90% scale. GPA conversions are unofficial estimates; use your institution's policy.",
         metrics: [
-          { label: "CGPA (10)", value: Math.min(10, cgpa10).toFixed(2) },
-          { label: "GPA (4.0)", value: Math.min(4, gpa4).toFixed(2) },
+          { label: "Approx CGPA (percentage ÷ 9.5; unofficial)", value: cgpaEstimate.toFixed(2) },
+          { label: "Linear GPA estimate (4.0; unofficial)", value: gpaEstimate.toFixed(2) },
           { label: "Attendance", value: `${att.toFixed(1)}%` },
         ],
       };
+      } catch (error) {
+        return { label: "MARKS, GRADE & ATTENDANCE", value: error instanceof Error ? error.message : "Check the entered values" };
+      }
     },
   },
 
@@ -246,37 +298,6 @@ const HUB_TOOLS: HubToolDef[] = [
     title: "Age Calculator",
     subtitle: "Exact years, months & days",
     navigateTo: "Age",
-  },
-  {
-    id: "date-diff",
-    category: "Date & Time",
-    title: "Date Difference & Add/Subtract",
-    subtitle: "Days between dates & offset calculator",
-    fields: [
-      { key: "d1", label: "Start Date (YYYY-MM-DD)", defaultVal: "2026-01-01" },
-      { key: "d2", label: "End Date (YYYY-MM-DD)", defaultVal: "2026-12-31" },
-      { key: "offset", label: "Add Days to Start", defaultVal: "45" },
-    ],
-    compute: (v) => {
-      const t1 = Date.parse(v.d1);
-      const t2 = Date.parse(v.d2);
-      if (Number.isNaN(t1) || Number.isNaN(t2)) {
-        return { label: "DAYS BETWEEN", value: "Invalid date" };
-      }
-      const diffDays = Math.round(Math.abs(t2 - t1) / 86400000);
-      const offsetDate = new Date(t1 + (Number(v.offset) || 0) * 86400000)
-        .toISOString()
-        .slice(0, 10);
-      return {
-        label: "DAYS BETWEEN DATES",
-        value: `${diffDays} days`,
-        subtitle: `Start + ${v.offset || 0} days = ${offsetDate}`,
-        metrics: [
-          { label: "Weeks", value: (diffDays / 7).toFixed(1) },
-          { label: "Hours", value: String(diffDays * 24) },
-        ],
-      };
-    },
   },
 
   // Health
@@ -291,41 +312,55 @@ const HUB_TOOLS: HubToolDef[] = [
     id: "bmr-tdee",
     category: "Health",
     title: "BMR, TDEE, Water & Body Fat Estimate",
-    subtitle: "Daily calorie & hydration estimates",
-    disclaimer: "Health metrics are general estimates, not medical advice.",
+    subtitle: "Estimated energy needs, drinking-water heuristic & body-fat estimate",
+    disclaimer: "Estimates only, not medical advice or clinical measurements. Water heuristic is not for children; consult a professional for pregnancy, kidney or heart disease, fluid restrictions, or other health conditions.",
     fields: [
-      { key: "weight", label: "Weight (kg)", defaultVal: "70" },
+      { key: "weight", label: "Weight", defaultVal: "70" },
+      { key: "weightUnit", label: "Weight unit (kg or lb)", defaultVal: "kg" },
       { key: "height", label: "Height (cm)", defaultVal: "175" },
-      { key: "age", label: "Age (years)", defaultVal: "26" },
+      { key: "age", label: "Age (years; adults 18–100)", defaultVal: "26" },
+      { key: "sex", label: "Biological sex for equation (male/female)", defaultVal: "" },
       {
         key: "activity",
-        label: "Activity Factor (1.2–1.9)",
+        label: "Activity multiplier (1.2, 1.375, 1.55, 1.725, 1.9)",
         defaultVal: "1.55",
       },
     ],
     compute: (v) => {
-      const w = Math.max(1, Number(v.weight) || 70);
-      const h = Math.max(1, Number(v.height) || 175);
-      const a = Math.max(1, Number(v.age) || 26);
-      const act = Math.max(1.1, Number(v.activity) || 1.55);
-      const bmr = 10 * w + 6.25 * h - 5 * a + 5; // Mifflin-St Jeor
-      const tdee = bmr * act;
-      const waterL = w * 0.033;
-      const bmi = w / Math.pow(h / 100, 2);
-      const bodyFatEst = 1.2 * bmi + 0.23 * a - 16.2;
-      return {
-        label: "ESTIMATED TDEE (CALORIES/DAY)",
-        value: `${Math.round(tdee)} kcal`,
-        subtitle: "Estimate only — not medical advice.",
-        metrics: [
-          { label: "BMR", value: `${Math.round(bmr)} kcal` },
-          { label: "Water", value: `${waterL.toFixed(1)} L` },
-          {
-            label: "Body Fat*",
-            value: `${Math.max(3, bodyFatEst).toFixed(1)}%`,
-          },
-        ],
+      const parsePositive = (raw: string | undefined, label: string) => {
+        const input = raw?.trim() ?? "";
+        if (!input || !/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(input)) throw new Error(`${label} must be a valid positive number`);
+        const number = Number(input);
+        if (!Number.isFinite(number) || number <= 0) throw new Error(`${label} must be a finite positive number`);
+        return number;
       };
+      try {
+        const unit = (v.weightUnit ?? "").trim().toLowerCase();
+        if (unit !== "kg" && unit !== "lb") throw new Error("Weight unit must be kg or lb");
+        const sexInput = (v.sex ?? "").trim().toLowerCase();
+        if (sexInput !== "male" && sexInput !== "female") throw new Error("Select male or female for the equations");
+        const weightKg = weightToKg(parsePositive(v.weight, "Weight"), unit);
+        const heightCm = parsePositive(v.height, "Height");
+        const age = parsePositive(v.age, "Age");
+        const activity = parsePositive(v.activity, "Activity multiplier");
+        const bmi = weightKg / (heightCm / 100) ** 2;
+        const bmr = calculateMifflinStJeorBmr(sexInput, age, weightKg, heightCm);
+        const tdee = calculateTdee(bmr, activity);
+        const waterMl = estimateDrinkingWaterMl(weightKg);
+        const bodyFat = estimateDeurenbergBodyFatPercent(bmi, age, sexInput);
+        return {
+          label: "ESTIMATED MAINTENANCE ENERGY (TDEE)",
+          value: `${Math.round(tdee)} kcal/day`,
+          subtitle: "TDEE estimates maintenance energy; it is not a personalized calorie target.",
+          metrics: [
+            { label: "Estimated BMR", value: `${Math.round(bmr)} kcal/day` },
+            { label: "Rough drinking-water heuristic", value: `${Math.round(waterMl)} mL (${millilitersToLiters(waterMl).toFixed(2)} L)` },
+            { label: "Deurenberg body-fat estimate", value: bodyFat === null ? "Outside equation range" : `${bodyFat.toFixed(1)}%` },
+          ],
+        };
+      } catch (error) {
+        return { label: "HEALTH ESTIMATES", value: error instanceof Error ? error.message : "Check the entered values" };
+      }
     },
   },
 
@@ -334,33 +369,55 @@ const HUB_TOOLS: HubToolDef[] = [
     id: "fuel-trip",
     category: "Travel",
     title: "Fuel Cost, Mileage & Trip Budget",
-    subtitle: "Fuel needed, cost per km & total trip cost",
+    subtitle: "Fuel use, one-way or round-trip budget, and cost sharing",
     fields: [
-      { key: "dist", label: "Distance (km)", defaultVal: "320" },
+      { key: "dist", label: "One-way distance (km)", defaultVal: "320" },
+      { key: "legs", label: "Trip legs (1 one-way, 2 round trip)", defaultVal: "1" },
       { key: "mileage", label: "Mileage (km/L)", defaultVal: "18" },
       { key: "price", label: "Fuel Price (₹/L)", defaultVal: "105" },
-      { key: "extra", label: "Tolls / Other (₹)", defaultVal: "400" },
+      { key: "tolls", label: "Tolls (₹; blank means 0)", defaultVal: "0" },
+      { key: "parking", label: "Parking (₹; blank means 0)", defaultVal: "0" },
+      { key: "other", label: "Other expenses (₹; blank means 0)", defaultVal: "0" },
+      { key: "people", label: "People sharing cost (including driver)", defaultVal: "1" },
     ],
     compute: (v) => {
-      const d = Math.max(0, Number(v.dist) || 0);
-      const m = Math.max(0.1, Number(v.mileage) || 1);
-      const p = Math.max(0, Number(v.price) || 0);
-      const extra = Math.max(0, Number(v.extra) || 0);
-      const liters = d / m;
-      const fuelCost = liters * p;
-      const total = fuelCost + extra;
-      return {
-        label: "TOTAL TRIP BUDGET",
-        value: `₹${total.toFixed(0)}`,
-        metrics: [
-          { label: "Fuel Needed", value: `${liters.toFixed(1)} L` },
-          { label: "Fuel Cost", value: `₹${fuelCost.toFixed(0)}` },
-          {
-            label: "Cost/km",
-            value: d > 0 ? `₹${(total / d).toFixed(2)}` : "₹0",
-          },
-        ],
+      const parse = (raw: string | undefined, label: string, blankAsZero = false) => {
+        const input = raw?.trim() ?? "";
+        if (!input && blankAsZero) return 0;
+        if (!input || !/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(input)) throw new Error(`${label} must be a valid non-negative number`);
+        const value = Number(input);
+        if (!Number.isFinite(value)) throw new Error(`${label} must be finite`);
+        return value;
       };
+      try {
+        const trip = calculateFuelTrip(
+          parse(v.dist, "One-way distance"),
+          parse(v.mileage, "Mileage"),
+          parse(v.price, "Fuel price"),
+          {
+            tolls: parse(v.tolls, "Tolls", true),
+            parking: parse(v.parking, "Parking", true),
+            other: parse(v.other, "Other expenses", true),
+          },
+          parse(v.legs, "Trip legs"),
+          parse(v.people, "People sharing costs"),
+        );
+        return {
+          label: "TOTAL TRIP BUDGET",
+          value: `₹${trip.totalTripCost.toFixed(2)}`,
+          subtitle: `${trip.totalDistanceKm} km total · expenses are added once · cost split includes the driver`,
+          metrics: [
+            { label: "Fuel required", value: `${trip.fuelRequiredLiters.toFixed(2)} L` },
+            { label: "Fuel cost", value: `₹${trip.fuelCost.toFixed(2)}` },
+            { label: "Additional expenses", value: `₹${trip.additionalExpenses.toFixed(2)}` },
+            { label: "Fuel cost / km", value: `₹${trip.fuelCostPerKm.toFixed(2)}` },
+            { label: "Total trip cost / km", value: `₹${trip.totalCostPerKm.toFixed(2)}` },
+            { label: "Cost per person", value: `₹${trip.costPerPerson.toFixed(2)}` },
+          ],
+        };
+      } catch (error) {
+        return { label: "TRIP FUEL COST", value: error instanceof Error ? error.message : "Check the entered values" };
+      }
     },
   },
 
@@ -369,7 +426,7 @@ const HUB_TOOLS: HubToolDef[] = [
     id: "construction-est",
     category: "Construction",
     title: "Room Area, Tiles, Paint & Concrete",
-    subtitle: "Estimate tiles, paint liters & concrete volume",
+    subtitle: "Rectangular floor area, area-based tile count, paint & concrete estimates",
     fields: [
       { key: "len", label: "Length (ft)", defaultVal: "15" },
       { key: "wid", label: "Width (ft)", defaultVal: "12" },
@@ -377,24 +434,37 @@ const HUB_TOOLS: HubToolDef[] = [
       { key: "depth", label: "Slab Depth (ft)", defaultVal: "0.5" },
     ],
     compute: (v) => {
-      const l = Math.max(0, Number(v.len) || 0);
-      const w = Math.max(0, Number(v.wid) || 0);
-      const ta = Math.max(0.1, Number(v.tileArea) || 4);
-      const d = Math.max(0, Number(v.depth) || 0.5);
-      const area = l * w;
-      const tiles = Math.ceil((area / ta) * 1.1); // +10% wastage
-      const paintL = area / 100; // ~100 sq ft per liter
-      const concreteCuFt = area * d;
-      return {
-        label: "ROOM / FLOOR AREA",
-        value: `${area.toFixed(1)} sq ft`,
-        subtitle: "Tile count includes 10% wastage allowance.",
-        metrics: [
-          { label: "Tiles Est.", value: `${tiles}` },
-          { label: "Paint Est.", value: `${paintL.toFixed(1)} L` },
-          { label: "Concrete", value: `${concreteCuFt.toFixed(1)} ft³` },
-        ],
+      const parsePositive = (raw: string | undefined, label: string) => {
+        const input = raw?.trim() ?? "";
+        if (!input || !/^[+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(input)) throw new Error(`${label} must be a valid positive number`);
+        const number = Number(input);
+        if (!Number.isFinite(number) || number <= 0) throw new Error(`${label} must be finite and greater than zero`);
+        return number;
       };
+      try {
+        const length = parsePositive(v.len, "Room length");
+        const width = parsePositive(v.wid, "Room width");
+        const tileArea = parsePositive(v.tileArea, "Tile area");
+        const depth = parsePositive(v.depth, "Slab depth");
+        const area = calculateRoomArea(length, width);
+        const tileEstimate = estimateTiles(area, tileArea);
+        const paintLiters = area / 100; // Existing rough coverage estimate: 100 sq ft per liter.
+        const concreteCuFt = area * depth;
+        if (!Number.isFinite(paintLiters) || !Number.isFinite(concreteCuFt)) throw new Error("Room estimate exceeds the supported numeric range");
+        return {
+          label: "ROOM / FLOOR AREA",
+          value: `${area.toFixed(2)} sq ft`,
+          subtitle: "Tile estimate includes 10% area wastage; it does not model layout, cuts, grout, or orientation. Paint coverage is approximate.",
+          metrics: [
+            { label: "Adjusted tile area", value: `${tileEstimate.adjustedArea.toFixed(2)} sq ft` },
+            { label: "Tiles Est.", value: `${tileEstimate.requiredTiles}` },
+            { label: "Paint Est.", value: `${paintLiters.toFixed(2)} L` },
+            { label: "Concrete", value: `${concreteCuFt.toFixed(2)} ft³` },
+          ],
+        };
+      } catch (error) {
+        return { label: "ROOM / TILE ESTIMATE", value: error instanceof Error ? error.message : "Check the entered values" };
+      }
     },
   },
 
@@ -409,18 +479,26 @@ const HUB_TOOLS: HubToolDef[] = [
       { key: "r", label: "Resistance R (Ohms)", defaultVal: "12" },
     ],
     compute: (v) => {
-      const i = Number(v.i) || 0;
-      const r = Number(v.r) || 0;
-      const volts = i * r;
-      const watts = volts * i;
-      return {
-        label: "VOLTAGE (V = I × R)",
-        value: `${volts.toFixed(3)} V`,
-        metrics: [
-          { label: "Power (P)", value: `${watts.toFixed(2)} W` },
-          { label: "kW", value: `${(watts / 1000).toFixed(4)} kW` },
-        ],
+      const parse = (raw: string | undefined, label: string) => {
+        const input = raw?.trim() ?? "";
+        if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(input)) throw new Error(`${label} must be a valid number`);
+        const number = Number(input);
+        if (!Number.isFinite(number)) throw new Error(`${label} must be finite`);
+        return number;
       };
+      try {
+        const { voltage, powerWatts, powerKilowatts } = calculateOhmsLaw(parse(v.i, "Current"), parse(v.r, "Resistance"));
+        return {
+          label: "VOLTAGE (V = I × R)",
+          value: `${voltage.toFixed(3)} V`,
+          metrics: [
+            { label: "Power (P = I²R)", value: `${powerWatts.toFixed(2)} W` },
+            { label: "Power", value: `${powerKilowatts.toFixed(4)} kW` },
+          ],
+        };
+      } catch (error) {
+        return { label: "OHM'S LAW", value: error instanceof Error ? error.message : "Check the entered values" };
+      }
     },
   },
 
@@ -440,20 +518,19 @@ const HUB_TOOLS: HubToolDef[] = [
       { key: "r", label: "r (for nCr / nPr)", defaultVal: "2" },
     ],
     compute: (v) => {
-      const nums = v.data
-        .split(/[,\s]+/)
-        .map((x) => Number(x.trim()))
-        .filter((x) => v.data.trim() !== "" && Number.isFinite(x));
-      const st = calculateStatistics(nums);
-      const n = Math.max(0, Math.trunc(Number(v.n) || 0));
-      const r = Math.max(0, Math.trunc(Number(v.r) || 0));
-      let nCr = "N/A";
-      if (n >= r && n <= 170) {
-        nCr = String(
-          Math.round(factorial(n) / (factorial(r) * factorial(n - r))),
-        );
+      const rawData = (v.data ?? "").trim();
+      if (!rawData || /(?:^,|,$|,\s*,)/.test(rawData)) return { label: "STATISTICS", value: "Enter a non-empty comma- or space-separated dataset" };
+      const tokens = rawData.split(/[\s,]+/);
+      if (tokens.some((token) => !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(token) || !Number.isFinite(Number(token)))) {
+        return { label: "STATISTICS", value: "Dataset contains an invalid number" };
       }
+      const st = calculateStatistics(tokens.map(Number));
       if (!st) return { label: "STATISTICS", value: "Enter valid numbers" };
+      const nText = (v.n ?? "").trim();
+      const rText = (v.r ?? "").trim();
+      const n = /^\d+$/.test(nText) ? Number(nText) : Number.NaN;
+      const r = /^\d+$/.test(rText) ? Number(rText) : Number.NaN;
+      const combination = calculateCombination(n, r);
       return {
         label: "MEAN (AVERAGE)",
         value: st.mean.toFixed(3),
@@ -461,7 +538,7 @@ const HUB_TOOLS: HubToolDef[] = [
         metrics: [
           { label: "Std Dev", value: st.stdDev.toFixed(3) },
           { label: "Variance", value: st.variance.toFixed(3) },
-          { label: "nCr", value: nCr },
+          { label: "nCr", value: combination === null ? "N/A" : combination.toString() },
         ],
       };
     },
@@ -478,9 +555,9 @@ const HUB_TOOLS: HubToolDef[] = [
       { key: "base", label: "Input Base (2, 8, 10, 16)", defaultVal: "10" },
     ],
     compute: (v) => {
-      const bNum = Number(v.base);
-      const base: 2 | 8 | 10 | 16 =
-        bNum === 2 || bNum === 8 || bNum === 16 ? bNum : 10;
+      const baseText = (v.base ?? "").trim();
+      if (!/^(2|8|10|16)$/.test(baseText)) return { label: "BASE CONVERSION", value: "Choose base 2, 8, 10, or 16" };
+      const base = Number(baseText) as 2 | 8 | 10 | 16;
       const res = convertBase(v.val, base);
       if (!res)
         return { label: "BASE CONVERSION", value: "Invalid input for base" };
@@ -586,8 +663,8 @@ export function SpecializedHubScreen({
             }
             keyboardType={
               activeTool.id === "stats-calc" ||
-              activeTool.id === "date-diff" ||
-              activeTool.id === "prog-base"
+              activeTool.id === "prog-base" ||
+              activeTool.id === "hcf-lcm"
                 ? "default"
                 : "decimal-pad"
             }

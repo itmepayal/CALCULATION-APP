@@ -10,6 +10,9 @@ import {
   evaluateGraphPoint,
   findIntersectionsInRange,
   findRootsInRange,
+  mathToScreen,
+  sampleGraphCurve,
+  validateGraphExpression,
 } from "@/utils/math";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
@@ -23,7 +26,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import Svg, { Circle, Line, Path, Text as SvgText } from "react-native-svg";
+import Svg, { Circle, ClipPath, Defs, G, Line, Path, Rect, Text as SvgText } from "react-native-svg";
 
 interface Props {
   onNavigate: (screen: ScreenId) => void;
@@ -49,6 +52,7 @@ export function GraphCalculator({ onNavigate }: Props) {
   const [yCenter, setYCenter] = useState(0);
   const [halfSpan, setHalfSpan] = useState(5);
   const [inspectX, setInspectX] = useState<number | null>(null);
+  const [plotContainerWidth, setPlotContainerWidth] = useState(320);
   const touchRef = useRef({ x: 0, y: 0, distance: 0, span: 5, moved: false });
   const [history, setHistory] = useState<string[]>([]);
 
@@ -84,40 +88,27 @@ export function GraphCalculator({ onNavigate }: Props) {
   const maxY = yCenter + halfSpan;
 
   const { curves, xTicks, yTicks, roots, intersections } = useMemo(() => {
-    const steps = 140;
+    const viewport = { minX, maxX, minY, maxY, pad, plotW, plotH };
     const builtCurves = functions
       .filter((fn) => fn.visible && fn.expr.trim())
       .map((fn) => {
-        let d = "";
-        let penUp = true;
-        for (let i = 0; i <= steps; i++) {
-          const t = i / steps;
-          const x = minX + t * (maxX - minX);
-          const y =
-            mode === "fx"
-              ? evaluateGraphPoint(fn.expr, x)
-              : Math.sin(x * 2) * (halfSpan * 0.6);
-
-          if (!Number.isFinite(y) || y < minY - halfSpan || y > maxY + halfSpan) {
-            penUp = true;
-            continue;
-          }
-          const sx = pad + ((x - minX) / (maxX - minX)) * plotW;
-          const sy = pad + (1 - (y - minY) / (maxY - minY)) * plotH;
-          d += `${penUp ? "M" : "L"}${sx.toFixed(1)},${sy.toFixed(1)} `;
-          penUp = false;
-        }
+        const sampled = sampleGraphCurve(
+          fn.expr,
+          viewport,
+          280,
+          mode === "fx" ? undefined : (x) => Math.sin(x * 2) * (halfSpan * 0.6),
+        );
         return {
           ...fn,
           color: theme.graphSwatches[fn.swatchIdx % theme.graphSwatches.length] ?? accent,
-          pathD: d,
+          pathD: sampled.pathD,
         };
       });
 
-    const xOriginY = pad + (1 - (0 - minY) / (maxY - minY)) * plotH;
-    const yOriginX = pad + ((0 - minX) / (maxX - minX)) * plotW;
+    const { sx: yOriginX, sy: xOriginY } = mathToScreen(0, 0, viewport);
 
-    const step = halfSpan <= 2 ? 1 : halfSpan <= 6 ? 2 : 5;
+    const step =
+      halfSpan <= 2 ? 1 : halfSpan <= 6 ? 2 : halfSpan <= 15 ? 5 : halfSpan <= 30 ? 10 : 20;
     const xt: { val: number; x: number }[] = [];
     for (
       let v = Math.ceil(minX / step) * step;
@@ -167,7 +158,7 @@ export function GraphCalculator({ onNavigate }: Props) {
 
   const invalidExpressions = useMemo(
     () => mode === "fx"
-      ? functions.filter((fn) => fn.visible && [-1, 0, 1].every((x) => !Number.isFinite(evaluateGraphPoint(fn.expr, x))))
+      ? functions.filter((fn) => fn.visible && fn.expr.trim().length > 0 && !validateGraphExpression(fn.expr))
       : [],
     [functions, mode],
   );
@@ -231,12 +222,16 @@ export function GraphCalculator({ onNavigate }: Props) {
 
       {/* Coordinate Plane */}
       <Pressable
+        onLayout={(e) => {
+          const w = e.nativeEvent.layout.width;
+          if (w > 0) setPlotContainerWidth(w);
+        }}
         onPress={(e) => {
           if (touchRef.current.moved) {
             touchRef.current.moved = false;
             return;
           }
-          const lx = e.nativeEvent.locationX;
+          const lx = e.nativeEvent.locationX * (width / plotContainerWidth);
           const approxRatio = Math.max(0, Math.min(1, (lx - pad) / plotW));
           setInspectX(Number((minX + approxRatio * (maxX - minX)).toFixed(2)));
         }}
@@ -286,6 +281,11 @@ export function GraphCalculator({ onNavigate }: Props) {
         ]}
       >
         <Svg width="100%" height={240} viewBox={`0 0 ${width} ${height}`}>
+          <Defs>
+            <ClipPath id="plot-clip">
+              <Rect x={pad} y={pad} width={plotW} height={plotH} />
+            </ClipPath>
+          </Defs>
           {xTicks.items.map((t) => (
             <Line
               key={`gx-${t.val}`}
@@ -351,18 +351,20 @@ export function GraphCalculator({ onNavigate }: Props) {
             </SvgText>
           ))}
 
-          {curves.map((c) =>
-            c.pathD ? (
-              <Path
-                key={c.id}
-                d={c.pathD}
-                stroke={c.color}
-                strokeWidth="2.5"
-                fill="none"
-                strokeLinecap="round"
-              />
-            ) : null,
-          )}
+          <G clipPath="url(#plot-clip)">
+            {curves.map((c) =>
+              c.pathD ? (
+                <Path
+                  key={c.id}
+                  d={c.pathD}
+                  stroke={c.color}
+                  strokeWidth="2.5"
+                  fill="none"
+                  strokeLinecap="round"
+                />
+              ) : null,
+            )}
+          </G>
 
           {/* Root markers */}
           {roots.map((r, i) => {

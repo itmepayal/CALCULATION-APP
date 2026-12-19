@@ -11,13 +11,18 @@ import {
   ThemedResultCard,
   ThemedSegmentedControl,
 } from "@/components/ui/CalcUI";
+import { FormErrorMessage, InlineFeedback } from "@/components/ui/FeedbackHost";
 import {
   calculateBusiness,
   calculateGST,
   calculateInterest,
   calculateSIP,
   CompoundingFrequency,
+  convertInterestDurationToYears,
+  formatInterestCurrency,
+  InterestDurationUnit,
 } from "@/utils/finance";
+import { parseUserDecimal } from "@/utils/precision";
 
 interface Props {
   onNavigate: (s: ScreenId) => void;
@@ -36,15 +41,24 @@ export function GSTCalculatorScreen({ onNavigate }: Props) {
   const [amount, setAmount] = useState("10000");
   const [rate, setRate] = useState("18");
 
-  const res = useMemo(
-    () =>
-      calculateGST(
-        Number(amount) || 0,
-        Number(rate) || 0,
-        mode === "Exclusive" ? "exclusive" : "inclusive",
-      ),
-    [amount, mode, rate],
-  );
+  const calculation = useMemo(() => {
+    try {
+      return {
+        result: calculateGST(
+          parseUserDecimal(amount).toNumber(),
+          parseUserDecimal(rate).toNumber(),
+          mode === "Exclusive" ? "exclusive" : "inclusive",
+        ),
+        error: "",
+      };
+    } catch (error) {
+      return {
+        result: { originalAmount: 0, gstAmount: 0, finalAmount: 0, cgst: 0, sgst: 0, igst: 0 },
+        error: error instanceof Error ? error.message : "Enter valid GST values.",
+      };
+    }
+  }, [amount, mode, rate]);
+  const { result: res, error } = calculation;
 
   return (
     <ScrollView
@@ -101,6 +115,8 @@ export function GSTCalculatorScreen({ onNavigate }: Props) {
         suffix="%"
       />
 
+      {error ? <FormErrorMessage message={error} /> : null}
+
       <ThemedResultCard
         label={mode === "Exclusive" ? "FINAL AMOUNT (WITH GST)" : "ORIGINAL AMOUNT (PRE-GST)"}
         value={fmtCurrency(
@@ -127,15 +143,24 @@ export function SIPCalculatorScreen({ onNavigate }: Props) {
   const [rate, setRate] = useState("12");
   const [years, setYears] = useState("10");
 
-  const res = useMemo(
-    () =>
-      calculateSIP(
-        Number(monthly) || 0,
-        Number(rate) || 0,
-        Number(years) || 0,
-      ),
-    [monthly, rate, years],
-  );
+  const calculation = useMemo(() => {
+    try {
+      return {
+        result: calculateSIP(
+          parseUserDecimal(monthly).toNumber(),
+          parseUserDecimal(rate).toNumber(),
+          parseUserDecimal(years).toNumber(),
+        ),
+        error: "",
+      };
+    } catch (error) {
+      return {
+        result: { totalInvested: 0, estimatedGain: 0, maturityValue: 0, yearly: [] },
+        error: error instanceof Error ? error.message : "Enter valid SIP values.",
+      };
+    }
+  }, [monthly, rate, years]);
+  const { result: res, error } = calculation;
 
   const maxVal = res.maturityValue || 1;
 
@@ -171,6 +196,8 @@ export function SIPCalculatorScreen({ onNavigate }: Props) {
           />
         </View>
       </View>
+
+      {error ? <FormErrorMessage message={error} /> : null}
 
       <ThemedResultCard
         label="ESTIMATED MATURITY VALUE"
@@ -264,18 +291,27 @@ export function BusinessCalculatorScreen({ onNavigate }: Props) {
   const [units, setUnits] = useState("20");
   const [fixedCost, setFixedCost] = useState("5000");
 
-  const res = useMemo(
-    () =>
-      calculateBusiness({
-        costPrice: Number(cost) || 0,
-        sellingPrice: Number(sell) || 0,
-        discountPct: Number(discount) || 0,
-        taxPct: Number(tax) || 0,
-        units: Number(units) || 1,
-        fixedCost: Number(fixedCost) || 0,
-      }),
-    [cost, discount, fixedCost, sell, tax, units],
-  );
+  const calculation = useMemo(() => {
+    try {
+      return {
+        result: calculateBusiness({
+          costPrice: parseUserDecimal(cost).toNumber(),
+          sellingPrice: parseUserDecimal(sell).toNumber(),
+          discountPct: parseUserDecimal(discount).toNumber(),
+          taxPct: parseUserDecimal(tax).toNumber(),
+          units: parseUserDecimal(units).toNumber(),
+          fixedCost: parseUserDecimal(fixedCost).toNumber(),
+        }),
+        error: null,
+      };
+    } catch (error) {
+      return {
+        result: null,
+        error: error instanceof Error ? error.message : "Enter valid business calculator values.",
+      };
+    }
+  }, [cost, discount, fixedCost, sell, tax, units]);
+  const res = calculation.result;
 
   return (
     <ScrollView
@@ -340,41 +376,45 @@ export function BusinessCalculatorScreen({ onNavigate }: Props) {
         </View>
       </View>
 
-      <ThemedResultCard
-        label={res.isProfit ? "NET PROFIT" : "NET LOSS"}
-        value={fmtCurrency(Math.abs(res.profitOrLoss))}
-        subtitle={`Net Selling: ${fmtCurrency(res.finalSellingPrice)} · With Tax: ${fmtCurrency(res.totalWithTax)}`}
-        metrics={[
-          { label: "Margin", value: `${res.profitMarginPct.toFixed(1)}%` },
-          { label: "Markup", value: `${res.markupPct.toFixed(1)}%` },
-          {
-            label: "Break-even",
-            value:
-              res.breakEvenUnits != null ? `${res.breakEvenUnits} u` : "N/A",
-          },
-        ]}
-      />
+      {calculation.error ? <FormErrorMessage message={calculation.error} /> : null}
+      {res ? (
+        <>
+          <ThemedResultCard
+            label={res.status === "breakEven" ? "BREAK-EVEN" : res.isProfit ? "NET PROFIT" : "NET LOSS"}
+            value={fmtCurrency(Math.abs(res.profitOrLoss))}
+            subtitle={`Net Selling: ${fmtCurrency(res.finalSellingPrice)} · With Tax: ${fmtCurrency(res.totalWithTax)}`}
+            metrics={[
+              { label: "Margin", value: res.profitMarginPct == null ? "N/A" : `${res.profitMarginPct.toFixed(1)}%` },
+              { label: "Markup", value: res.markupPct == null ? "N/A" : `${res.markupPct.toFixed(1)}%` },
+              {
+                label: "Break-even",
+                value: res.breakEvenUnits != null ? `${res.breakEvenUnits} u` : "N/A",
+              },
+            ]}
+          />
 
-      <View
-        style={[
-          styles.card,
-          { backgroundColor: theme.card, borderColor: theme.border },
-        ]}
-      >
-        <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>
-          Unit Breakdown
-        </Text>
-        <Text style={[styles.mutedLine, { color: theme.textSecondary }]}>
-          Discount per unit: {fmtCurrency(res.discountAmount)}
-        </Text>
-        <Text style={[styles.mutedLine, { color: theme.textSecondary }]}>
-          Sales tax per unit: {fmtCurrency(res.taxAmount)}
-        </Text>
-        <Text style={[styles.mutedLine, { color: theme.textSecondary }]}>
-          Gross revenue ({units || 1} units):{" "}
-          {fmtCurrency(res.finalSellingPrice * Math.max(1, Number(units) || 1))}
-        </Text>
-      </View>
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: theme.card, borderColor: theme.border },
+            ]}
+          >
+            <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>
+              Unit Breakdown
+            </Text>
+            <Text style={[styles.mutedLine, { color: theme.textSecondary }]}>
+              Discount per unit: {fmtCurrency(res.discountAmount)}
+            </Text>
+            <Text style={[styles.mutedLine, { color: theme.textSecondary }]}>
+              Sales tax per unit: {fmtCurrency(res.taxAmount)}
+            </Text>
+            <Text style={[styles.mutedLine, { color: theme.textSecondary }]}>
+              Gross revenue ({res.units} units):{" "}
+              {fmtCurrency(res.finalSellingPrice * res.units)}
+            </Text>
+          </View>
+        </>
+      ) : null}
     </ScrollView>
   );
 }
@@ -390,18 +430,29 @@ export function InterestCalculatorScreen({ onNavigate }: Props) {
   const [principal, setPrincipal] = useState("100000");
   const [rate, setRate] = useState("7.5");
   const [years, setYears] = useState("5");
+  const [durationUnit, setDurationUnit] = useState<InterestDurationUnit>("years");
 
-  const res = useMemo(
-    () =>
-      calculateInterest(
-        Number(principal) || 0,
-        Number(rate) || 0,
-        Number(years) || 0,
+  const calculation = useMemo(() => {
+    try {
+      const principalValue = parseUserDecimal(principal).toNumber();
+      const rateValue = parseUserDecimal(rate).toNumber();
+      const durationValue = parseUserDecimal(years).toNumber();
+      const yearValue = convertInterestDurationToYears(durationValue, durationUnit);
+      const result = calculateInterest(
+        principalValue,
+        rateValue,
+        yearValue,
         type === "Simple (SI)" ? "simple" : "compound",
         freq,
-      ),
-    [freq, principal, rate, type, years],
-  );
+      );
+      return { result, error: null };
+    } catch (error) {
+      return {
+        result: null,
+        error: error instanceof Error ? error.message : "Enter valid interest details.",
+      };
+    }
+  }, [durationUnit, freq, principal, rate, type, years]);
 
   return (
     <ScrollView
@@ -441,10 +492,16 @@ export function InterestCalculatorScreen({ onNavigate }: Props) {
             label="Duration"
             value={years}
             onChangeText={setYears}
-            suffix="Yrs"
+            suffix={durationUnit === "years" ? "Yrs" : durationUnit === "months" ? "Mos" : "Days"}
           />
         </View>
       </View>
+
+      <ThemedSegmentedControl
+        options={["years", "months", "days"] as const}
+        value={durationUnit}
+        onChange={setDurationUnit}
+      />
 
       {type === "Compound" && (
         <View style={styles.chipRow}>
@@ -476,14 +533,25 @@ export function InterestCalculatorScreen({ onNavigate }: Props) {
         </View>
       )}
 
-      <ThemedResultCard
-        label="ESTIMATED MATURITY AMOUNT"
-        value={fmtCurrency(res.maturityAmount)}
-        metrics={[
-          { label: "Principal", value: fmtCurrency(res.principal) },
-          { label: "Total Interest", value: fmtCurrency(res.totalInterest) },
-        ]}
-      />
+      {calculation.error ? (
+        <InlineFeedback message={calculation.error} />
+      ) : calculation.result ? (
+        <>
+          <ThemedResultCard
+            label="ESTIMATED MATURITY AMOUNT"
+            value={formatInterestCurrency(calculation.result.maturityAmount)}
+            metrics={[
+              { label: "Principal", value: formatInterestCurrency(calculation.result.principal) },
+              { label: "Total Interest", value: formatInterestCurrency(calculation.result.totalInterest) },
+            ]}
+          />
+          {type === "Compound" ? (
+            <Text style={[styles.mutedLine, { color: theme.textSecondary }]}>
+              Cumulative estimate; actual FD returns may differ by bank compounding and day-count rules.
+            </Text>
+          ) : null}
+        </>
+      ) : null}
     </ScrollView>
   );
 }

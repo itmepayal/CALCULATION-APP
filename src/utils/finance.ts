@@ -1,3 +1,5 @@
+import Decimal from "decimal.js";
+
 export interface AmortizationRow {
   month: number;
   openingBalance: number;
@@ -81,39 +83,39 @@ export function calculateGST(
   ratePct: number,
   mode: "exclusive" | "inclusive",
 ): GstResult {
-  if (amount <= 0 || ratePct < 0) {
-    return {
-      originalAmount: 0,
-      gstAmount: 0,
-      finalAmount: 0,
-      cgst: 0,
-      sgst: 0,
-      igst: 0,
-    };
-  }
+  if (![amount, ratePct].every(Number.isFinite)) throw new Error("Enter finite GST values.");
+  if (amount <= 0) throw new Error("Amount must be greater than zero.");
+  if (ratePct < 0 || ratePct > 1000) throw new Error("GST rate must be between 0% and 1000%.");
+
+  const value = new Decimal(amount);
+  const rate = new Decimal(ratePct).div(100);
 
   if (mode === "exclusive") {
-    const gstAmount = (amount * ratePct) / 100;
-    const finalAmount = amount + gstAmount;
+    const gst = value.mul(rate);
+    const gstAmount = gst.toNumber();
+    const finalAmount = value.plus(gst).toNumber();
+    if (![gstAmount, finalAmount].every(Number.isFinite)) throw new Error("These GST values exceed the calculator's numeric range.");
     return {
       originalAmount: amount,
       gstAmount,
       finalAmount,
-      cgst: gstAmount / 2,
-      sgst: gstAmount / 2,
+      cgst: gst.div(2).toNumber(),
+      sgst: gst.div(2).toNumber(),
       igst: gstAmount,
     };
   }
 
-  // Inclusive / Reverse GST
-  const originalAmount = amount / (1 + ratePct / 100);
-  const gstAmount = amount - originalAmount;
+  const original = value.div(new Decimal(1).plus(rate));
+  const gst = value.minus(original);
+  const originalAmount = original.toNumber();
+  const gstAmount = gst.toNumber();
+  if (![originalAmount, gstAmount].every(Number.isFinite)) throw new Error("These GST values exceed the calculator's numeric range.");
   return {
     originalAmount,
     gstAmount,
     finalAmount: amount,
-    cgst: gstAmount / 2,
-    sgst: gstAmount / 2,
+    cgst: gst.div(2).toNumber(),
+    sgst: gst.div(2).toNumber(),
     igst: gstAmount,
   };
 }
@@ -137,21 +139,25 @@ export function calculateSIP(
   annualReturnPct: number,
   years: number,
 ): SipResult {
-  if (monthlyInvestment <= 0 || years <= 0 || annualReturnPct < 0) {
-    return { totalInvested: 0, estimatedGain: 0, maturityValue: 0, yearly: [] };
-  }
+  if (![monthlyInvestment, annualReturnPct, years].every(Number.isFinite)) throw new Error("Enter finite SIP values.");
+  if (monthlyInvestment <= 0) throw new Error("Monthly investment must be greater than zero.");
+  if (annualReturnPct < 0 || annualReturnPct > 1000) throw new Error("Expected return must be between 0% and 1000%.");
+  if (years <= 0 || years > 100) throw new Error("Duration must be greater than zero and no more than 100 years.");
 
-  const r = annualReturnPct / 12 / 100;
+  const money = new Decimal(monthlyInvestment);
+  const r = new Decimal(annualReturnPct).div(1200);
   const totalMonths = Math.round(years * 12);
+  if (totalMonths < 1 || totalMonths > 1200) throw new Error("Duration must cover between 1 and 1200 monthly contributions.");
+  const futureValue = (months: number) => r.isZero()
+    ? money.mul(months)
+    : money.mul(r.plus(1).pow(months).minus(1)).div(r);
   const yearly: SipYearRow[] = [];
 
   for (let y = 1; y <= Math.ceil(years); y++) {
     const m = Math.min(y * 12, totalMonths);
-    const invested = monthlyInvestment * m;
-    const val =
-      r === 0
-        ? invested
-        : monthlyInvestment * ((Math.pow(1 + r, m) - 1) / r) * (1 + r);
+    const invested = money.mul(m).toNumber();
+    const val = futureValue(m).toNumber();
+    if (![invested, val].every(Number.isFinite)) throw new Error("These SIP values exceed the calculator's numeric range.");
     yearly.push({
       year: y,
       invested,
@@ -172,13 +178,57 @@ export function calculateSIP(
 export interface BusinessResult {
   profitOrLoss: number;
   isProfit: boolean;
-  profitMarginPct: number;
-  markupPct: number;
+  status: "profit" | "loss" | "breakEven";
+  profitMarginPct: number | null;
+  markupPct: number | null;
   discountAmount: number;
   finalSellingPrice: number;
   taxAmount: number;
   totalWithTax: number;
   breakEvenUnits: number | null;
+  units: number;
+}
+
+export type BusinessInputField =
+  | "costPrice"
+  | "sellingPrice"
+  | "discountPct"
+  | "taxPct"
+  | "units"
+  | "fixedCost";
+
+export class BusinessInputError extends Error {
+  constructor(
+    message: string,
+    readonly field: BusinessInputField,
+  ) {
+    super(message);
+    this.name = "BusinessInputError";
+  }
+}
+
+const BusinessDecimal = Decimal.clone({
+  precision: 50,
+  rounding: Decimal.ROUND_HALF_UP,
+});
+
+const BUSINESS_LIMITS = Object.freeze({
+  maximumDiscountPct: 100,
+  maximumTaxPct: 1000,
+  maximumUnits: 1_000_000_000_000,
+  maximumExactAmount: Number.MAX_SAFE_INTEGER,
+});
+
+function businessNumber(value: InstanceType<typeof BusinessDecimal>, field: BusinessInputField): number {
+  const result = value.toNumber();
+  if (
+    !Number.isFinite(result)
+    || value.abs().gt(BUSINESS_LIMITS.maximumExactAmount)
+    || (!value.isZero() && result === 0)
+  ) {
+    throw new BusinessInputError("These values exceed the supported calculation range.", field);
+  }
+  return result;
 }
 
 export function calculateBusiness(params: {
@@ -190,39 +240,203 @@ export function calculateBusiness(params: {
   fixedCost: number;
 }): BusinessResult {
   const { costPrice, sellingPrice, discountPct, taxPct, units, fixedCost } = params;
-  const discountAmount = (sellingPrice * Math.max(0, discountPct)) / 100;
-  const finalSellingPrice = Math.max(0, sellingPrice - discountAmount);
-  const taxAmount = (finalSellingPrice * Math.max(0, taxPct)) / 100;
-  const totalWithTax = finalSellingPrice + taxAmount;
+  const values: [BusinessInputField, number][] = [
+    ["costPrice", costPrice],
+    ["sellingPrice", sellingPrice],
+    ["discountPct", discountPct],
+    ["taxPct", taxPct],
+    ["units", units],
+    ["fixedCost", fixedCost],
+  ];
+  for (const [field, value] of values) {
+    if (!Number.isFinite(value)) {
+      throw new BusinessInputError("Enter a valid finite number.", field);
+    }
+  }
+  if (costPrice < 0) throw new BusinessInputError("Cost price must be zero or greater.", "costPrice");
+  if (sellingPrice < 0) throw new BusinessInputError("Selling price must be zero or greater.", "sellingPrice");
+  if (discountPct < 0 || discountPct > BUSINESS_LIMITS.maximumDiscountPct) {
+    throw new BusinessInputError(`Discount must be between 0% and ${BUSINESS_LIMITS.maximumDiscountPct}%.`, "discountPct");
+  }
+  if (taxPct < 0 || taxPct > BUSINESS_LIMITS.maximumTaxPct) {
+    throw new BusinessInputError(`Sales tax must be between 0% and ${BUSINESS_LIMITS.maximumTaxPct}%.`, "taxPct");
+  }
+  if (!Number.isInteger(units) || units < 1 || units > BUSINESS_LIMITS.maximumUnits) {
+    throw new BusinessInputError(`Units must be a whole number between 1 and ${BUSINESS_LIMITS.maximumUnits.toLocaleString("en-IN")}.`, "units");
+  }
+  if (fixedCost < 0) throw new BusinessInputError("Fixed cost must be zero or greater.", "fixedCost");
 
-  const unitProfit = finalSellingPrice - costPrice;
-  const qty = Math.max(1, units);
-  const profitOrLoss = unitProfit * qty;
-  const profitMarginPct =
-    finalSellingPrice > 0 ? (unitProfit / finalSellingPrice) * 100 : 0;
-  const markupPct = costPrice > 0 ? (unitProfit / costPrice) * 100 : 0;
-  const breakEvenUnits =
-    fixedCost > 0 && unitProfit > 0 ? Math.ceil(fixedCost / unitProfit) : null;
+  const cost = new BusinessDecimal(costPrice);
+  const listedPrice = new BusinessDecimal(sellingPrice);
+  const discountRate = new BusinessDecimal(discountPct).div(100);
+  const taxRate = new BusinessDecimal(taxPct).div(100);
+  const quantity = new BusinessDecimal(units);
+  const fixed = new BusinessDecimal(fixedCost);
+  const discount = listedPrice.mul(discountRate);
+  const netPrice = listedPrice.minus(discount);
+  const tax = netPrice.mul(taxRate);
+  const totalWithTax = netPrice.plus(tax);
+  const unitProfit = netPrice.minus(cost);
+  const profitOrLoss = unitProfit.mul(quantity);
+  const profitMarginPct = netPrice.isZero()
+    ? null
+    : businessNumber(unitProfit.div(netPrice).mul(100), "sellingPrice");
+  const markupPct = cost.isZero()
+    ? null
+    : businessNumber(unitProfit.div(cost).mul(100), "costPrice");
+  const status = profitOrLoss.isZero() ? "breakEven" : profitOrLoss.isPositive() ? "profit" : "loss";
+  const breakEvenUnits = unitProfit.gt(0)
+    ? businessNumber(fixed.div(unitProfit).ceil(), "fixedCost")
+    : null;
 
   return {
-    profitOrLoss,
-    isProfit: profitOrLoss >= 0,
+    profitOrLoss: businessNumber(profitOrLoss, "units"),
+    isProfit: status !== "loss",
+    status,
     profitMarginPct,
     markupPct,
-    discountAmount,
-    finalSellingPrice,
-    taxAmount,
-    totalWithTax,
+    discountAmount: businessNumber(discount, "discountPct"),
+    finalSellingPrice: businessNumber(netPrice, "sellingPrice"),
+    taxAmount: businessNumber(tax, "taxPct"),
+    totalWithTax: businessNumber(totalWithTax, "taxPct"),
     breakEvenUnits,
+    units,
   };
 }
 
 export type CompoundingFrequency = "daily" | "monthly" | "quarterly" | "yearly";
 
+export type InterestDurationUnit = "years" | "months" | "days";
+
+const InterestDecimal = Decimal.clone({
+  precision: 50,
+  rounding: Decimal.ROUND_HALF_UP,
+});
+
+const INTEREST_LIMITS = Object.freeze({
+  maximumRatePct: 1000,
+  maximumYears: 1000,
+});
+
 export interface InterestResult {
   principal: number;
   totalInterest: number;
   maturityAmount: number;
+}
+
+export function formatInterestCurrency(value: number): string {
+  if (!Number.isFinite(value)) throw new Error("Cannot format a non-finite interest value.");
+  return `₹${value.toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function toInterestNumber(value: InstanceType<typeof InterestDecimal>): number {
+  const result = value.toNumber();
+  if (!Number.isFinite(result)) {
+    throw new Error("These interest values exceed the supported numeric range.");
+  }
+  return result;
+}
+
+function validateInterestInputs(
+  principal: number,
+  annualRatePct: number,
+  years: number,
+): void {
+  if (![principal, annualRatePct, years].every(Number.isFinite)) {
+    throw new Error("Enter finite principal, rate, and tenure values.");
+  }
+  if (principal < 0) throw new Error("Principal must be zero or greater.");
+  if (annualRatePct < 0 || annualRatePct > INTEREST_LIMITS.maximumRatePct) {
+    throw new Error(`Interest rate must be between 0% and ${INTEREST_LIMITS.maximumRatePct}%.`);
+  }
+  if (years < 0 || years > INTEREST_LIMITS.maximumYears) {
+    throw new Error(`Tenure must be between 0 and ${INTEREST_LIMITS.maximumYears} years.`);
+  }
+}
+
+function frequencyPeriods(frequency: CompoundingFrequency): number {
+  const periods: Record<CompoundingFrequency, number> = {
+    daily: 365,
+    monthly: 12,
+    quarterly: 4,
+    yearly: 1,
+  };
+  const value = periods[frequency];
+  if (!value) throw new Error("Select a valid compounding frequency.");
+  return value;
+}
+
+export function convertInterestDurationToYears(
+  duration: number,
+  unit: InterestDurationUnit,
+): number {
+  if (!Number.isFinite(duration) || duration < 0) {
+    throw new Error("Tenure must be a finite, non-negative number.");
+  }
+  const divisor = unit === "years" ? 1 : unit === "months" ? 12 : unit === "days" ? 365 : 0;
+  if (!divisor) throw new Error("Select a valid tenure unit.");
+  return duration / divisor;
+}
+
+export function calculateSimpleInterest(
+  principal: number,
+  annualRatePct: number,
+  years: number,
+): InterestResult {
+  validateInterestInputs(principal, annualRatePct, years);
+  const principalValue = new InterestDecimal(principal);
+  const interest = principalValue
+    .mul(annualRatePct)
+    .mul(years)
+    .div(100);
+  const maturity = principalValue.plus(interest);
+  return {
+    principal,
+    totalInterest: toInterestNumber(interest),
+    maturityAmount: toInterestNumber(maturity),
+  };
+}
+
+export function calculateCompoundInterest(
+  principal: number,
+  annualRatePct: number,
+  years: number,
+  frequency: CompoundingFrequency,
+): InterestResult {
+  validateInterestInputs(principal, annualRatePct, years);
+  const periods = frequencyPeriods(frequency);
+  const principalValue = new InterestDecimal(principal);
+  if (principal === 0 || years === 0 || annualRatePct === 0) {
+    return {
+      principal,
+      totalInterest: 0,
+      maturityAmount: principal,
+    };
+  }
+
+  const ratePerPeriod = new InterestDecimal(annualRatePct).div(100 * periods);
+  const periodCount = new InterestDecimal(years).mul(periods);
+  const growthFactor = new InterestDecimal(1).plus(ratePerPeriod).pow(periodCount);
+  const maturity = principalValue.mul(growthFactor);
+  const interest = maturity.minus(principalValue);
+  return {
+    principal,
+    totalInterest: toInterestNumber(interest),
+    maturityAmount: toInterestNumber(maturity),
+  };
+}
+
+/** Cumulative FD estimate; bank-specific payout and day-count rules may differ. */
+export function calculateFixedDeposit(
+  principal: number,
+  annualRatePct: number,
+  years: number,
+  frequency: CompoundingFrequency = "quarterly",
+): InterestResult {
+  return calculateCompoundInterest(principal, annualRatePct, years, frequency);
 }
 
 export function calculateInterest(
@@ -232,31 +446,9 @@ export function calculateInterest(
   type: "simple" | "compound",
   frequency: CompoundingFrequency = "quarterly",
 ): InterestResult {
-  if (principal <= 0 || years <= 0 || annualRatePct < 0) {
-    return { principal: 0, totalInterest: 0, maturityAmount: 0 };
-  }
-
-  const r = annualRatePct / 100;
   if (type === "simple") {
-    const totalInterest = principal * r * years;
-    return {
-      principal,
-      totalInterest,
-      maturityAmount: principal + totalInterest,
-    };
+    return calculateSimpleInterest(principal, annualRatePct, years);
   }
-
-  const nMap: Record<CompoundingFrequency, number> = {
-    daily: 365,
-    monthly: 12,
-    quarterly: 4,
-    yearly: 1,
-  };
-  const n = nMap[frequency];
-  const maturityAmount = principal * Math.pow(1 + r / n, n * years);
-  return {
-    principal,
-    totalInterest: maturityAmount - principal,
-    maturityAmount,
-  };
+  if (type !== "compound") throw new Error("Select a valid interest calculation type.");
+  return calculateCompoundInterest(principal, annualRatePct, years, frequency);
 }

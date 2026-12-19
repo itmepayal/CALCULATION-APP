@@ -1,4 +1,4 @@
-import { decimalToFraction, gcd } from "./math";
+import { decimalToFraction } from "./math";
 
 export interface SolverStep {
   title: string;
@@ -14,8 +14,17 @@ export interface SolverResult {
 }
 
 function fmt(n: number): string {
-  const clean = Math.abs(n) < 1e-10 ? 0 : n;
-  return String(Number(clean.toPrecision(8)));
+  if (!Number.isFinite(n)) return String(n);
+  const clean = Object.is(n, -0) ? 0 : n;
+  return String(Number(clean.toPrecision(12)));
+}
+
+const MAX_EXPRESSION_LENGTH = 512;
+const MAX_TOKEN_COUNT = 256;
+const MAX_NESTING_DEPTH = 64;
+
+function isSolverFailure(answer: string, note: string): SolverResult {
+  return { success: false, answer, steps: [], note };
 }
 
 /**
@@ -23,18 +32,21 @@ function fmt(n: number): string {
  * Returns null if unsupported syntax (e.g. non-polynomial functions or variables other than x).
  */
 export function parsePolynomialSide(raw: string): [number, number, number, number] | null {
+  if (typeof raw !== "string" || raw.length > MAX_EXPRESSION_LENGTH) return null;
+  if (/\d\s+\d/.test(raw)) return null;
   const source = raw
     .replace(/\s+/g, "")
     .replace(/×/g, "*")
     .replace(/−/g, "-")
     .toLowerCase();
-  if (!source) return [0, 0, 0, 0];
+  if (!source) return null;
   const normalized = source
     .replace(/(\d)(x|\()/g, "$1*$2")
     .replace(/(x|\))(\d|x|\()/g, "$1*$2");
   const tokens = normalized.match(/(?:\d+(?:\.\d*)?|\.\d+)|x|[()+\-*/^]/g);
-  if (!tokens || tokens.join("") !== normalized) return null;
+  if (!tokens || tokens.length > MAX_TOKEN_COUNT || tokens.join("") !== normalized) return null;
   let index = 0;
+  let depth = 0;
   type Polynomial = [number, number, number, number];
   const add = (a: Polynomial, b: Polynomial, sign = 1): Polynomial => [
     a[0] + sign * b[0], a[1] + sign * b[1], a[2] + sign * b[2], a[3] + sign * b[3],
@@ -43,7 +55,7 @@ export function parsePolynomialSide(raw: string): [number, number, number, numbe
     const result: Polynomial = [0, 0, 0, 0];
     for (let left = 0; left < 4; left++) {
       for (let right = 0; right < 4; right++) {
-        if (left + right > 3 && Math.abs(a[left] * b[right]) > 1e-10) throw new Error("Degree exceeds 3");
+        if (left + right > 3 && a[left] !== 0 && b[right] !== 0) throw new Error("Degree exceeds 3");
         if (left + right <= 3) result[left + right] += a[left] * b[right];
       }
     }
@@ -59,9 +71,17 @@ export function parsePolynomialSide(raw: string): [number, number, number, numbe
   };
   const parseProduct = (): Polynomial => {
     let value = parseUnary();
-    while (tokens[index] === "*") {
-      index++;
-      value = multiply(value, parseUnary());
+    while (tokens[index] === "*" || tokens[index] === "/") {
+      const operator = tokens[index++];
+      const right = parseUnary();
+      if (operator === "*") {
+        value = multiply(value, right);
+      } else {
+        if (right[0] === 0 || right[1] !== 0 || right[2] !== 0 || right[3] !== 0) {
+          throw new Error("Only division by a non-zero constant is supported.");
+        }
+        value = value.map((coefficient) => coefficient / right[0]) as Polynomial;
+      }
     }
     return value;
   };
@@ -86,8 +106,11 @@ export function parsePolynomialSide(raw: string): [number, number, number, numbe
     const token = tokens[index++];
     if (!token) throw new Error("Unexpected end");
     if (token === "(") {
+      depth++;
+      if (depth > MAX_NESTING_DEPTH) throw new Error("Expression is nested too deeply");
       const value = parseSum();
       if (tokens[index++] !== ")") throw new Error("Missing closing bracket");
+      depth--;
       return value;
     }
     if (token === "x") return [0, 1, 0, 0];
@@ -97,7 +120,7 @@ export function parsePolynomialSide(raw: string): [number, number, number, numbe
   };
   try {
     const coefficients = parseSum();
-    return index === tokens.length ? coefficients : null;
+    return index === tokens.length && coefficients.every(Number.isFinite) ? coefficients : null;
   } catch {
     return null;
   }
@@ -107,7 +130,7 @@ export function formatPolynomial(coeffs: [number, number, number, number]): stri
   const parts: string[] = [];
   for (let deg = 3; deg >= 0; deg--) {
     const c = coeffs[deg];
-    if (Math.abs(c) < 1e-10) continue;
+    if (c === 0) continue;
     const sign = c < 0 ? "−" : "+";
     const absC = Math.abs(c);
     const coeffStr = deg === 0 || absC !== 1 ? fmt(absC) : "";
@@ -152,6 +175,9 @@ export function simplifyAlgebraic(raw: string): SolverResult {
  * Solves an equation in x (linear, quadratic, or cubic) with step-by-step explanations.
  */
 export function solveEquation(raw: string): SolverResult {
+  if (typeof raw !== "string" || raw.length > MAX_EXPRESSION_LENGTH) {
+    return isSolverFailure("Invalid equation", "Equation must be no longer than 512 characters.");
+  }
   const parts = raw.split("=");
   if (parts.length !== 2) {
     return {
@@ -180,24 +206,27 @@ export function solveEquation(raw: string): SolverResult {
     lhs[2] - rhs[2],
     lhs[3] - rhs[3],
   ];
+  if (!net.every(Number.isFinite)) {
+    return isSolverFailure("Result out of range", "Equation coefficients exceed the supported numeric range.");
+  }
 
   const standardForm = `${formatPolynomial(net)} = 0`;
 
   // Cubic
-  if (Math.abs(net[3]) > 1e-10) {
+  if (net[3] !== 0) {
     return solveCubic(net, raw, standardForm);
   }
 
   // Quadratic: ax^2 + bx + c = 0
-  if (Math.abs(net[2]) > 1e-10) {
+  if (net[2] !== 0) {
     return solveQuadraticCoeffs(net[2], net[1], net[0], raw, standardForm);
   }
 
   // Linear: bx + c = 0
   const b = net[1];
   const c = net[0];
-  if (Math.abs(b) < 1e-10) {
-    if (Math.abs(c) < 1e-10) {
+  if (b === 0) {
+    if (c === 0) {
       return {
         success: true,
         answer: "Infinitely many solutions",
@@ -218,6 +247,9 @@ export function solveEquation(raw: string): SolverResult {
   }
 
   const x = -c / b;
+  if (!Number.isFinite(x)) {
+    return isSolverFailure("Result out of range", "The solution exceeds the supported numeric range.");
+  }
   const frac = decimalToFraction(x);
   const steps: SolverStep[] = [
     { title: "Original equation", detail: raw.trim() },
@@ -244,14 +276,29 @@ export function solveQuadraticCoeffs(
   original = `${a}x^2 + ${b}x + ${c} = 0`,
   standardForm = `${formatPolynomial([c, b, a, 0])} = 0`,
 ): SolverResult {
-  if (Math.abs(a) < 1e-10) {
+  if (![a, b, c].every(Number.isFinite)) {
+    return isSolverFailure("Invalid coefficients", "Enter finite numeric coefficients.");
+  }
+  if (a === 0) {
     return solveEquation(`${b}x + ${c} = 0`);
   }
 
-  const disc = b * b - 4 * a * c;
-  const vertexX = -b / (2 * a);
-  const vertexY = a * vertexX * vertexX + b * vertexX + c;
+  const coefficientScale = Math.max(Math.abs(a), Math.abs(b), Math.abs(c));
+  const aa = a / coefficientScale;
+  const bb = b / coefficientScale;
+  const cc = c / coefficientScale;
+  const disc = bb * bb - 4 * aa * cc;
+  const rawDisc = b * b - 4 * a * c;
+  const vertexX = -bb / (2 * aa);
+  const rawVertexY = a * vertexX * vertexX + b * vertexX + c;
+  const vertexY = Number.isFinite(rawVertexY)
+    ? rawVertexY
+    : (aa * vertexX * vertexX + bb * vertexX + cc) * coefficientScale;
+  if (![disc, vertexX, vertexY].every(Number.isFinite)) {
+    return isSolverFailure("Result out of range", "These coefficients exceed the supported numeric range.");
+  }
 
+  const displayDisc = Number.isFinite(rawDisc) ? fmt(rawDisc) : `${fmt(disc)} (scaled)`;
   const steps: SolverStep[] = [
     { title: "Original equation", detail: original.trim() },
     { title: "Standard form (ax² + bx + c = 0)", detail: standardForm },
@@ -261,17 +308,23 @@ export function solveQuadraticCoeffs(
     },
     {
       title: "Compute discriminant (Δ = b² − 4ac)",
-      detail: `Δ = (${fmt(b)})² − 4(${fmt(a)})(${fmt(c)}) = ${fmt(disc)}`,
+      detail: `Δ = (${fmt(b)})² − 4(${fmt(a)})(${fmt(c)}) = ${displayDisc}`,
     },
   ];
 
-  if (disc > 1e-10) {
+  if (disc > 0) {
     const sqrtD = Math.sqrt(disc);
-    const x1 = (-b + sqrtD) / (2 * a);
-    const x2 = (-b - sqrtD) / (2 * a);
+    const q = -0.5 * (bb + (bb < 0 ? -sqrtD : sqrtD));
+    const x1 = q / aa;
+    const x2 = q === 0 ? (-bb - sqrtD) / (2 * aa) : cc / q;
+    if (![x1, x2].every(Number.isFinite)) {
+      return isSolverFailure("Result out of range", "The quadratic roots exceed the supported numeric range.");
+    }
     steps.push({
       title: "Apply quadratic formula",
-      detail: `x = (${fmt(-b)} ± √${fmt(disc)}) / ${fmt(2 * a)}`,
+      detail: Number.isFinite(rawDisc)
+        ? `x = (${fmt(-b)} ± √${fmt(rawDisc)}) / ${fmt(2 * a)}`
+        : `x = (${fmt(-bb)} ± √${fmt(disc)}) / ${fmt(2 * aa)}`,
     });
     steps.push({
       title: "Two distinct real roots",
@@ -289,11 +342,14 @@ export function solveQuadraticCoeffs(
     };
   }
 
-  if (Math.abs(disc) <= 1e-10) {
-    const x = -b / (2 * a);
+  if (disc === 0) {
+    const x = -bb / (2 * aa);
+    if (!Number.isFinite(x)) {
+      return isSolverFailure("Result out of range", "The quadratic root exceeds the supported numeric range.");
+    }
     steps.push({
       title: "Discriminant is 0 (one repeated root)",
-      detail: `x = ${fmt(-b)} / ${fmt(2 * a)} = ${fmt(x)}`,
+      detail: `x = ${fmt(-bb)} / ${fmt(2 * aa)} = ${fmt(x)}`,
     });
     return {
       success: true,
@@ -303,8 +359,11 @@ export function solveQuadraticCoeffs(
     };
   }
 
-  const realPart = -b / (2 * a);
-  const imagPart = Math.sqrt(-disc) / Math.abs(2 * a);
+  const realPart = -bb / (2 * aa);
+  const imagPart = Math.sqrt(-disc) / Math.abs(2 * aa);
+  if (![realPart, imagPart].every(Number.isFinite)) {
+    return isSolverFailure("Result out of range", "The complex roots exceed the supported numeric range.");
+  }
   steps.push({
     title: "Negative discriminant (complex conjugate roots)",
     detail: `x = ${fmt(realPart)} ± ${fmt(imagPart)}i`,
@@ -322,124 +381,61 @@ function solveCubic(
   original: string,
   standardForm: string,
 ): SolverResult {
-  const [d, c, b, a] = net; // ax^3 + bx^2 + cx + d = 0
-  // Find one real root numerically via Newton-Raphson / bisection
-  const f = (x: number) => ((a * x + b) * x + c) * x + d;
-  const df = (x: number) => (3 * a * x + 2 * b) * x + c;
-
-  let root1 = 0;
-  for (let guess of [0, 1, -1, 2, -2, 5, -5, 10, -10]) {
-    let x = guess;
-    for (let i = 0; i < 40; i++) {
-      const fx = f(x);
-      const dfx = df(x);
-      if (Math.abs(fx) < 1e-10) break;
-      if (Math.abs(dfx) < 1e-12) {
-        x += 0.1;
-        continue;
-      }
-      x -= fx / dfx;
+  const [d, c, b, a] = net;
+  if (![a, b, c, d].every(Number.isFinite) || a === 0) {
+    return isSolverFailure("Invalid cubic equation", "Cubic coefficients must be finite.");
+  }
+  const A = b / a;
+  const B = c / a;
+  const C = d / a;
+  const p = B - (A * A) / 3;
+  const q = (2 * A * A * A) / 27 - (A * B) / 3 + C;
+  const halfQ = q / 2;
+  const thirdP = p / 3;
+  const discriminant = halfQ * halfQ + thirdP * thirdP * thirdP;
+  if (![A, B, C, p, q, discriminant].every(Number.isFinite)) {
+    return isSolverFailure("Result out of range", "These cubic coefficients exceed the supported numeric range.");
+  }
+  const roots: string[] = [];
+  let detail: string;
+  if (discriminant > 0) {
+    const sqrtD = Math.sqrt(discriminant);
+    const u = Math.cbrt(-halfQ + sqrtD);
+    const v = Math.cbrt(-halfQ - sqrtD);
+    const real = u + v - A / 3;
+    const complexReal = -(u + v) / 2 - A / 3;
+    const complexImag = (Math.sqrt(3) / 2) * (u - v);
+    roots.push(fmt(real), `${fmt(complexReal)} + ${fmt(complexImag)}i`, `${fmt(complexReal)} − ${fmt(complexImag)}i`);
+    detail = "One real root and one complex-conjugate pair (Cardano's formula).";
+  } else if (discriminant < 0) {
+    const radius = 2 * Math.sqrt(-thirdP);
+    const cosine = Math.max(-1, Math.min(1, -halfQ / Math.sqrt(-(thirdP * thirdP * thirdP))));
+    const angle = Math.acos(cosine);
+    for (let k = 0; k < 3; k++) roots.push(fmt(radius * Math.cos((angle + 2 * Math.PI * k) / 3) - A / 3));
+    detail = "Three distinct real roots (trigonometric form of Cardano's formula).";
+  } else {
+    const u = Math.cbrt(-halfQ);
+    if (u === 0) {
+      roots.push(fmt(-A / 3), fmt(-A / 3), fmt(-A / 3));
+      detail = "One real root with multiplicity three.";
+    } else {
+      roots.push(fmt(2 * u - A / 3), fmt(-u - A / 3), fmt(-u - A / 3));
+      detail = "Two distinct real roots; one has multiplicity two.";
     }
-    if (Math.abs(f(x)) < 1e-6) {
-      root1 = x;
-      break;
-    }
   }
-
-  // Synthetic division by (x - root1) -> qa*x^2 + qb*x + qc = 0
-  const qa = a;
-  const qb = b + qa * root1;
-  const qc = c + qb * root1;
-
-  const quad = solveQuadraticCoeffs(qa, qb, qc);
-  const steps: SolverStep[] = [
-    { title: "Original equation", detail: original.trim() },
-    { title: "Standard cubic form", detail: standardForm },
-    { title: "First real root (numerical)", detail: `x₁ ≈ ${fmt(root1)}` },
-    {
-      title: "Reduce to quadratic via synthetic division",
-      detail: `${formatPolynomial([qc, qb, qa, 0])} = 0`,
-    },
-    { title: "Remaining roots", detail: quad.answer },
-  ];
-
+  if (roots.some((root) => root === "NaN" || root === "Infinity" || root === "-Infinity")) {
+    return isSolverFailure("Result out of range", "The equation's roots exceed the supported numeric range.");
+  }
   return {
     success: true,
-    answer: `x₁ = ${fmt(root1)},  ${quad.answer}`,
-    formula: "ax³ + bx² + cx + d = 0 (deflated by (x − x₁))",
-    steps,
-  };
-}
-
-/**
- * Simplifies a fraction num/den with step-by-step GCD reduction.
- */
-export function simplifyFraction(num: number, den: number): SolverResult {
-  if (!Number.isInteger(num) || !Number.isInteger(den) || den === 0) {
-    return {
-      success: false,
-      answer: "Invalid fraction",
-      steps: [],
-      note: "Enter integer numerator and non-zero integer denominator.",
-    };
-  }
-  const sign = (num < 0) !== (den < 0) ? -1 : 1;
-  const absN = Math.abs(num);
-  const absD = Math.abs(den);
-  const divisor = gcd(absN, absD);
-  const sNum = sign * (absN / divisor);
-  const sDen = absD / divisor;
-  const decimal = num / den;
-
-  const steps: SolverStep[] = [
-    { title: "Original fraction", detail: `${num} / ${den}` },
-    { title: "Find GCD of numerator & denominator", detail: `GCD(${absN}, ${absD}) = ${divisor}` },
-    {
-      title: "Divide both by GCD",
-      detail: `${sNum}/${sDen}${sDen === 1 ? ` = ${sNum}` : ""}`,
-    },
-    { title: "Decimal equivalent", detail: fmt(decimal) },
-  ];
-
-  if (Math.abs(sNum) > sDen && sDen > 1) {
-    const whole = Math.trunc(sNum / sDen);
-    const rem = Math.abs(sNum % sDen);
-    steps.push({ title: "Mixed number", detail: `${whole} ${rem}/${sDen}` });
-  }
-
-  return {
-    success: true,
-    answer: sDen === 1 ? String(sNum) : `${sNum}/${sDen}`,
-    formula: "(a ÷ GCD) / (b ÷ GCD)",
-    steps,
-  };
-}
-
-/**
- * Simplifies a ratio (e.g. [12, 18] -> "2 : 3").
- */
-export function simplifyRatio(values: number[]): SolverResult {
-  if (values.length < 2 || values.some((v) => !Number.isFinite(v) || v <= 0)) {
-    return {
-      success: false,
-      answer: "Invalid ratio",
-      steps: [],
-      note: "Enter at least two positive numbers separated by ':' or ','.",
-    };
-  }
-
-  // Scale decimals to integers if needed
-  const ints = values.map((v) => Math.round(v * 1000));
-  const common = ints.reduce((acc, v) => gcd(acc, v), ints[0]);
-  const simplified = ints.map((v) => v / common);
-
-  return {
-    success: true,
-    answer: simplified.join(" : "),
-    formula: "Divide every term by their greatest common divisor",
+    answer: `x₁ = ${roots[0]}, x₂ = ${roots[1]}, x₃ = ${roots[2]}`,
+    formula: "Solve the depressed cubic using Cardano's formula",
     steps: [
-      { title: "Original ratio", detail: values.join(" : ") },
-      { title: "Simplified ratio", detail: simplified.join(" : ") },
+      { title: "Original equation", detail: original.trim() },
+      { title: "Standard cubic form", detail: standardForm },
+      { title: "Discriminant", detail: `Δ = ${fmt(discriminant)}` },
+      { title: "Root classification", detail },
+      { title: "Solutions", detail: roots.join(", ") },
     ],
   };
 }

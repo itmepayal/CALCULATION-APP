@@ -16,8 +16,7 @@ type ToolCategory =
   | "Basic Math"
   | "Finance"
   | "Conversion"
-  | "Advanced"
-  | "Productivity";
+  | "Advanced";
 
 const TOOL_CATEGORIES: readonly ToolCategory[] = [
   "All Tools",
@@ -25,7 +24,6 @@ const TOOL_CATEGORIES: readonly ToolCategory[] = [
   "Finance",
   "Conversion",
   "Advanced",
-  "Productivity",
 ];
 
 interface ToolItem {
@@ -99,7 +97,7 @@ const ALL_TOOLS: ToolItem[] = [
     id: "MathSolver",
     category: "Advanced",
     title: "Smart Math Solver",
-    sub: "Equations, fractions & step-by-step solver",
+    sub: "Equations, polynomials & step-by-step solutions",
     icon: "git-branch-outline",
   },
   {
@@ -150,20 +148,6 @@ const ALL_TOOLS: ToolItem[] = [
     title: "Interest & FD Calculator",
     sub: "Simple & compound interest returns",
     icon: "wallet-outline",
-  },
-  {
-    id: "Notebook",
-    category: "Productivity",
-    title: "Calculation Notebook",
-    sub: "Workspaces, saved formulas & PDF export",
-    icon: "document-text-outline",
-  },
-  {
-    id: "NaturalMath",
-    category: "Productivity",
-    title: "Natural Language Math",
-    sub: "Solve English & Hinglish math queries offline",
-    icon: "chatbubble-ellipses-outline",
   },
 ];
 

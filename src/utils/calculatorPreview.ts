@@ -10,7 +10,11 @@ export function evaluateCalculatorPreview(
     return null;
   }
 
-  if (/[+\-×÷*/^]$/.test(expression) || /\($/.test(expression)) return null;
+  if (
+    /[+\-−×÷*/^]$/.test(expression) ||
+    /\($/.test(expression) ||
+    /(?:\d|\.)[eE][+-]?$/.test(expression)
+  ) return null;
 
   let depth = 0;
   for (const character of expression) {

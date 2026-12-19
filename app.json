@@ -34,7 +34,6 @@
           "resizeMode": "contain"
         }
       ],
-      "expo-sharing",
       [
         "expo-audio",
         {

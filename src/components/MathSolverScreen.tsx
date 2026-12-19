@@ -17,16 +17,14 @@ import { ScreenHeader, ThemedInputField, ThemedPrimaryButton } from "@/component
 import { AppToast } from "@/components/ui/FeedbackHost";
 import {
   simplifyAlgebraic,
-  simplifyFraction,
-  simplifyRatio,
   solveEquation,
   solveQuadraticCoeffs,
   SolverResult,
 } from "@/utils/solver";
 
-type SolverTab = "Equation" | "Quadratic" | "Fraction" | "Ratio" | "Simplify";
+type SolverTab = "Equation" | "Quadratic" | "Simplify";
 
-const TABS: SolverTab[] = ["Equation", "Quadratic", "Fraction", "Ratio", "Simplify"];
+const TABS: SolverTab[] = ["Equation", "Quadratic", "Simplify"];
 
 export function MathSolverScreen({
   onNavigate,
@@ -39,34 +37,25 @@ export function MathSolverScreen({
   const [aStr, setAStr] = useState("1");
   const [bStr, setBStr] = useState("-5");
   const [cStr, setCStr] = useState("6");
-  const [numStr, setNumStr] = useState("36");
-  const [denStr, setDenStr] = useState("48");
-  const [ratioInput, setRatioInput] = useState("24 : 36 : 60");
   const [algInput, setAlgInput] = useState("3x^2 + 2x - x^2 + 5 - 2");
   const [result, setResult] = useState<SolverResult>(() => solveEquation("2x + 5 = 15"));
 
-  const handleSolve = () => {
-    let res: SolverResult;
-    if (tab === "Equation") {
-      res = solveEquation(eqInput);
-    } else if (tab === "Quadratic") {
-      res = solveQuadraticCoeffs(
-        Number(aStr) || 0,
-        Number(bStr) || 0,
-        Number(cStr) || 0,
-      );
-    } else if (tab === "Fraction") {
-      res = simplifyFraction(Number(numStr), Number(denStr));
-    } else if (tab === "Ratio") {
-      const nums = ratioInput
-        .split(/[:,]+/)
-        .map((p) => Number(p.trim()))
-        .filter((n) => !Number.isNaN(n));
-      res = simplifyRatio(nums);
-    } else {
-      res = simplifyAlgebraic(algInput);
+  const solveForTab = (targetTab: SolverTab): SolverResult => {
+    if (targetTab === "Equation") {
+      return solveEquation(eqInput);
     }
-    setResult(res);
+    if (targetTab === "Quadratic") {
+      return solveQuadraticCoeffs(
+        aStr.trim() ? Number(aStr) : Number.NaN,
+        bStr.trim() ? Number(bStr) : Number.NaN,
+        cStr.trim() ? Number(cStr) : Number.NaN,
+      );
+    }
+    return simplifyAlgebraic(algInput);
+  };
+
+  const handleSolve = () => {
+    setResult(solveForTab(tab));
   };
 
   const handleCopy = async () => {
@@ -108,7 +97,10 @@ export function MathSolverScreen({
           return (
             <Pressable
               key={t}
-              onPress={() => setTab(t)}
+              onPress={() => {
+                setTab(t);
+                setResult(solveForTab(t));
+              }}
               style={[
                 styles.tabPill,
                 {
@@ -188,49 +180,6 @@ export function MathSolverScreen({
                 keyboardType="numbers-and-punctuation"
               />
             </View>
-          </View>
-        )}
-
-        {tab === "Fraction" && (
-          <View style={styles.row2}>
-            <View style={styles.flex1}>
-              <ThemedInputField
-                label="Numerator"
-                value={numStr}
-                onChangeText={setNumStr}
-                keyboardType="numbers-and-punctuation"
-              />
-            </View>
-            <View style={styles.flex1}>
-              <ThemedInputField
-                label="Denominator"
-                value={denStr}
-                onChangeText={setDenStr}
-                keyboardType="numbers-and-punctuation"
-              />
-            </View>
-          </View>
-        )}
-
-        {tab === "Ratio" && (
-          <View style={styles.fieldGap}>
-            <Text style={[styles.label, { color: theme.textSecondary }]}>
-              Ratio terms (separated by : or ,)
-            </Text>
-            <TextInput
-              value={ratioInput}
-              onChangeText={setRatioInput}
-              placeholder="e.g. 24 : 36 : 60"
-              placeholderTextColor={theme.textMuted}
-              style={[
-                styles.textInput,
-                {
-                  backgroundColor: theme.inputBackground,
-                  borderColor: theme.inputBorder,
-                  color: theme.textPrimary,
-                },
-              ]}
-            />
           </View>
         )}
 
