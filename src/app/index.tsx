@@ -47,6 +47,10 @@ import {
 } from "@/constants/calc-theme";
 import { FontFamily } from "@/constants/typography";
 import { useAppTheme } from "@/context/ThemeContext";
+import {
+  FAVORITE_TOOLS_KEY,
+  HISTORY_STORAGE_KEY,
+} from "@/utils/appDataManager";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
@@ -126,8 +130,7 @@ const TAB_SCREENS = new Set<ScreenId>([
   "Settings",
 ]);
 
-const HISTORY_STORAGE_KEY = "@calcpro/history_v1";
-const FAVORITE_TOOLS_KEY = "@calcpro/favorite_tools_v1";
+// Uses shared HISTORY_STORAGE_KEY and FAVORITE_TOOLS_KEY from appDataManager
 
 export default function CalcProApp() {
   const {
@@ -136,7 +139,6 @@ export default function CalcProApp() {
     accentText,
     accentConfig,
     theme,
-    resetPreferences,
     triggerHaptic,
   } = useAppTheme();
   const gradients = getThemeGradients(theme, accentConfig);
@@ -308,16 +310,6 @@ export default function CalcProApp() {
       },
     });
   }, [updateHistory]);
-
-  const clearAllData = useCallback(async () => {
-    await AsyncStorage.clear();
-    setHistory([]);
-    setFavoriteTools([]);
-    setSeedExpr("");
-    resetPreferences();
-    navigateTo("Home");
-    AppToast.success("All app data cleared from this device");
-  }, [navigateTo, resetPreferences]);
 
   const renderHome = () => (
     <View style={styles.homeRoot}>
@@ -537,6 +529,7 @@ export default function CalcProApp() {
       case "Scientific":
         return (
           <Calculators
+            key={`calc-${screen}`}
             mode={screen}
             initialExpression={seedExpr}
             onNavigate={(s) => {
@@ -554,24 +547,25 @@ export default function CalcProApp() {
           <HistoryScreen
             mode={screen}
             history={history}
+            favoriteTools={favoriteTools}
             onBack={goBack}
             onToggleFavorite={toggleFavorite}
+            onToggleFavoriteTool={toggleFavoriteTool}
             onTogglePin={togglePin}
             onDeleteEntry={deleteEntry}
-            onSelectExpression={(expr) => {
+            onSelectExpression={(expr, category) => {
               setSeedExpr(expr);
-              navigateTo("Calculator");
+              navigateTo(category === "Scientific" ? "Scientific" : "Calculator");
+            }}
+            onOpenTool={(toolId) => {
+              setSeedExpr("");
+              navigateTo(toolId);
             }}
             onClearHistory={clearHistory}
           />
         );
       case "Settings":
-        return (
-          <SettingsScreen
-            onNavigate={navigateTo}
-            onClearAllData={clearAllData}
-          />
-        );
+        return <SettingsScreen onNavigate={navigateTo} />;
       case "UnitConverter":
         return <UnitConverterScreen onNavigate={navigateTo} />;
       case "CurrencyConverter":
@@ -599,7 +593,13 @@ export default function CalcProApp() {
         return <AgeCalculatorScreen onNavigate={navigateTo} />;
       case "Tools":
       case "MoreTools":
-        return <MoreToolsScreen onNavigate={navigateTo} />;
+        return (
+          <MoreToolsScreen
+            onNavigate={navigateTo}
+            favoriteTools={favoriteTools}
+            onToggleFavoriteTool={toggleFavoriteTool}
+          />
+        );
       case "MathSolver":
         return <MathSolverScreen onNavigate={navigateTo} />;
       case "GSTCalculator":

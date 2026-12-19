@@ -1,5 +1,5 @@
 import { Decimal } from "decimal.js";
-import { PrecisionMode } from "./math";
+import { formatNumber, PrecisionMode } from "./math";
 
 Decimal.set({ precision: 50, rounding: Decimal.ROUND_HALF_UP });
 
@@ -11,7 +11,7 @@ export interface StandardCalculatorState {
   lastAnswer: string;
   memory: string;
   justEvaluated: boolean;
-  error: "" | "Error" | "Can't divide by zero";
+  error: "" | "Error" | "Cannot divide by zero";
   repeatOperator: StandardOperator | null;
   repeatOperand: string | null;
   historySaved: boolean;
@@ -27,9 +27,7 @@ const TRAILING_OPERATOR_RE = /[+\-−×÷]$/;
 const ENTRY_BOUNDARY_RE = /[+−×÷(]/;
 
 const formatResult = (value: Decimal, precision: PrecisionMode): string =>
-  precision === "auto"
-    ? value.toSignificantDigits(10, Decimal.ROUND_HALF_UP).toString()
-    : value.toDecimalPlaces(precision, Decimal.ROUND_HALF_UP).toString();
+  formatNumber(value, precision);
 
 export function evaluateStandardExpression(expression: string): Decimal {
   const tokens = expression.replace(/×/g, "*").replace(/÷/g, "/").replace(/−/g, "-").match(/(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[()+\-*/%]/g);
@@ -54,7 +52,7 @@ export function evaluateStandardExpression(expression: string): Decimal {
     while (peek() === "*" || peek() === "/") {
       const op = take();
       const right = unary();
-      if (op === "/" && right.value.isZero()) throw new Error("Can't divide by zero");
+      if (op === "/" && right.value.isZero()) throw new Error("Cannot divide by zero");
       left = { value: op === "*" ? left.value.mul(right.value) : left.value.div(right.value), percent: false };
       if (!left.value.isFinite()) throw new Error("Error");
     }
@@ -123,7 +121,7 @@ export function standardDisplay(state: StandardCalculatorState, precision: Preci
     }
     return formatResult(evaluateStandardExpression(`${state.expression}${")".repeat(depth)}`), precision);
   } catch (error) {
-    return error instanceof Error && error.message === "Can't divide by zero" ? error.message : "Error";
+    return error instanceof Error && error.message === "Cannot divide by zero" ? error.message : "Error";
   }
 }
 
@@ -169,7 +167,7 @@ function applyOperator(left: Decimal, operator: StandardOperator, right: Decimal
   if (operator === "+") return left.plus(right);
   if (operator === "−") return left.minus(right);
   if (operator === "×") return left.mul(right);
-  if (right.isZero()) throw new Error("Can't divide by zero");
+  if (right.isZero()) throw new Error("Cannot divide by zero");
   return left.div(right);
 }
 
@@ -282,12 +280,18 @@ export function pressStandardKey(
   }
   if (key === "M+") return updateMemory(next, 1);
   if (key === "M−" || key === "M-") return updateMemory(next, -1);
+  if (key === "MS") return storeMemory(next);
   if (key === "MC") return { state: { ...next, memory: "0" } };
   if (key === "MR") {
-    const memory = new Decimal(next.memory).toString();
+    const memoryDec = new Decimal(next.memory);
+    if (memoryDec.isZero() && (!next.expression || next.expression === "0")) {
+      return { state: next };
+    }
+    const memory = memoryDec.toString();
     if (next.justEvaluated || !next.expression || next.expression === "0") next.expression = memory;
-    else if (TRAILING_OPERATOR_RE.test(next.expression)) next.expression += memory;
-    else next.expression = replaceCurrentEntry(next.expression, memory);
+    else if (TRAILING_OPERATOR_RE.test(next.expression)) {
+      next.expression += memoryDec.isNegative() ? `(${memory})` : memory;
+    } else next.expression = replaceCurrentEntry(next.expression, memory);
     next.justEvaluated = false;
     next.error = "";
     return { state: next };
@@ -301,7 +305,7 @@ export function pressStandardKey(
         next.lastAnswer = next.exactResult;
         return { state: { ...next, justEvaluated: true, error: "" } };
       } catch (error) {
-        return { state: { ...next, error: error instanceof Error && error.message.includes("divide") ? "Can't divide by zero" : "Error", justEvaluated: true } };
+        return { state: { ...next, error: error instanceof Error && error.message.includes("divide") ? "Cannot divide by zero" : "Error", justEvaluated: true } };
       }
     }
     try {
@@ -326,11 +330,28 @@ export function pressStandardKey(
       next.historySaved = true;
       return { state: next, saved: shouldSave ? { expression: state.expression, result: next.exactResult } : undefined };
     } catch (error) {
-      const message = error instanceof Error && error.message === "Can't divide by zero" ? "Can't divide by zero" : "Error";
+      const message = error instanceof Error && error.message === "Cannot divide by zero" ? "Cannot divide by zero" : "Error";
       return { state: { ...next, error: message, justEvaluated: true } };
     }
   }
   return { state: next };
+}
+
+function storeMemory(state: StandardCalculatorState): KeyResult {
+  try {
+    const current = state.justEvaluated ? new Decimal(state.exactResult) : evaluateStandardExpression(state.expression);
+    return {
+      state: {
+        ...state,
+        memory: current.toString(),
+        exactResult: current.toString(),
+        lastAnswer: current.toString(),
+        justEvaluated: true,
+      },
+    };
+  } catch {
+    return { state };
+  }
 }
 
 function updateMemory(state: StandardCalculatorState, sign: 1 | -1): KeyResult {

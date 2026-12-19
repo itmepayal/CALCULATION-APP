@@ -486,6 +486,8 @@ export function CompactToolRow({
   badge,
   onPress,
   animationIndex = 0,
+  isFavorite,
+  onToggleFavorite,
 }: {
   title: string;
   subtitle: string;
@@ -493,6 +495,8 @@ export function CompactToolRow({
   badge?: string;
   onPress: () => void;
   animationIndex?: number;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
 }) {
   const { accent, accentConfig, theme, isDark } = useAppTheme();
   const { motionEnabled } = useMotionPreferences();
@@ -564,6 +568,24 @@ export function CompactToolRow({
             {subtitle}
           </Text>
         </View>
+        {onToggleFavorite ? (
+          <AnimatedPressable
+            onPress={onToggleFavorite}
+            hitSlop={10}
+            accessibilityLabel={
+              isFavorite
+                ? `Remove ${title} from favorites`
+                : `Add ${title} to favorites`
+            }
+            style={{ padding: 4 }}
+          >
+            <Ionicons
+              name={isFavorite ? "star" : "star-outline"}
+              size={18}
+              color={isFavorite ? accent : theme.textMuted}
+            />
+          </AnimatedPressable>
+        ) : null}
         <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
       </AnimatedPressable>
     </Animated.View>

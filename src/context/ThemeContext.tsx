@@ -7,9 +7,9 @@ import React, {
   useState,
 } from "react";
 import { Platform, useColorScheme } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { THEME_PREFERENCES_KEY } from "@/utils/appDataManager";
 import * as Haptics from "expo-haptics";
-import { useAudioPlayer } from "expo-audio";
+import { setAudioModeAsync, useAudioPlayer } from "expo-audio";
 import {
   ACCENT_THEMES,
   AccentConfig,
@@ -21,10 +21,29 @@ import {
 } from "@/constants/calc-theme";
 import { AngleMode, PrecisionMode } from "@/utils/math";
 
-const STORAGE_KEY = "@calcpro/theme_preferences_v1";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+const STORAGE_KEY = THEME_PREFERENCES_KEY;
 const ACCENT_KEYS = PREMIUM_THEME_KEYS;
 const THEME_MODES: ThemeSurfaceMode[] = ["dark", "amoled", "glass", "light", "system"];
-const PRECISION_MODES: PrecisionMode[] = ["auto", 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const PRECISION_MODES: PrecisionMode[] = [
+  "auto",
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+];
 const FONT_SCALES = [0.9, 1, 1.15] as const;
 
 export type SciLayoutMode = "standard" | "compact" | "extended";
@@ -52,8 +71,8 @@ const DEFAULT_PREFS: PersistedPrefs = {
   hapticEnabled: true,
   memoryEnabled: true,
   animationsEnabled: true,
-  precision: 4,
-  defaultAngleMode: "DEG",
+  precision: "auto",
+  defaultAngleMode: "RAD",
   sciLayout: "standard",
 };
 
@@ -75,6 +94,8 @@ interface ThemeContextValue {
   precision: PrecisionMode;
   defaultAngleMode: AngleMode;
   sciLayout: SciLayoutMode;
+  memoryValue: string;
+  setMemoryValue: (val: string) => void;
   setIsDark: (val: boolean) => void;
   setThemeMode: (mode: ThemeSurfaceMode) => void;
   cycleThemeMode: () => void;
@@ -91,7 +112,7 @@ interface ThemeContextValue {
   setDefaultAngleMode: (mode: AngleMode) => void;
   setSciLayout: (layout: SciLayoutMode) => void;
   resetPreferences: () => void;
-  triggerHaptic: (style?: "light" | "medium") => void;
+  triggerHaptic: (style?: "light" | "medium" | "error") => void;
   triggerSound: () => void;
 }
 
@@ -108,6 +129,12 @@ export function CalcThemeProvider({
   const systemColorScheme = useColorScheme();
   const [prefs, setPrefs] = useState<PersistedPrefs>(DEFAULT_PREFS);
   const [isThemeReady, setIsThemeReady] = useState(false);
+  const [memoryValue, setMemoryValue] = useState("0");
+
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    setAudioModeAsync({ playsInSilentMode: false }).catch(() => {});
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -298,16 +325,30 @@ export function CalcThemeProvider({
 
   const resetPreferences = useCallback(() => {
     setPrefs(DEFAULT_PREFS);
+    setMemoryValue("0");
+    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_PREFS)).catch(
+      () => {},
+    );
   }, []);
 
   const triggerHaptic = useCallback(
-    (style: "light" | "medium" = "light") => {
+    (style: "light" | "medium" | "error" = "light") => {
       if (!prefs.hapticEnabled || Platform.OS === "web") return;
-      Haptics.impactAsync(
-        style === "medium"
-          ? Haptics.ImpactFeedbackStyle.Medium
-          : Haptics.ImpactFeedbackStyle.Light,
-      ).catch(() => {});
+      try {
+        if (style === "error") {
+          Haptics.notificationAsync(
+            Haptics.NotificationFeedbackType.Error,
+          ).catch(() => {});
+          return;
+        }
+        Haptics.impactAsync(
+          style === "medium"
+            ? Haptics.ImpactFeedbackStyle.Medium
+            : Haptics.ImpactFeedbackStyle.Light,
+        ).catch(() => {});
+      } catch {
+        // Ignore on unsupported devices
+      }
     },
     [prefs.hapticEnabled],
   );
@@ -347,6 +388,8 @@ export function CalcThemeProvider({
       precision: prefs.precision,
       defaultAngleMode: prefs.defaultAngleMode,
       sciLayout: prefs.sciLayout,
+      memoryValue,
+      setMemoryValue,
       setIsDark,
       setThemeMode,
       cycleThemeMode,
@@ -372,6 +415,7 @@ export function CalcThemeProvider({
     cyclePrecision,
     cycleThemeMode,
     isThemeReady,
+    memoryValue,
     prefs,
     systemColorScheme,
     setAccentKey,

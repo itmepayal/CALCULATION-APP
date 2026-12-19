@@ -1,5 +1,31 @@
+import Decimal from "decimal.js";
+
+const MathDecimal = Decimal.clone({
+  precision: 50,
+  rounding: Decimal.ROUND_HALF_UP,
+  toExpNeg: -7,
+  toExpPos: 12,
+});
+
 export type AngleMode = "DEG" | "RAD" | "GRAD";
-export type PrecisionMode = "auto" | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+export type PrecisionMode =
+  | "auto"
+  | 0
+  | 1
+  | 2
+  | 3
+  | 4
+  | 5
+  | 6
+  | 7
+  | 8
+  | 9
+  | 10
+  | 11
+  | 12
+  | 13
+  | 14
+  | 15;
 
 export function factorial(n: number): number {
   if (!Number.isInteger(n) || n < 0 || n > 170) {
@@ -88,27 +114,39 @@ export function decimalToFraction(
 }
 
 export function formatNumber(
-  value: number,
+  value: number | Decimal,
   precision: PrecisionMode = "auto",
 ): string {
-  if (!Number.isFinite(value)) {
+  const dec = value instanceof Decimal ? value : new MathDecimal(value);
+  if (!dec.isFinite()) {
     throw new Error("Math error");
   }
-  const cleaned = Object.is(value, -0) || Math.abs(value) < 1e-45 ? 0 : value;
+  const threshold = new MathDecimal("1e-45");
+  const cleaned = dec.isZero() || dec.abs().lt(threshold) ? new MathDecimal(0) : dec;
   if (precision === "auto") {
-    return String(Number(cleaned.toPrecision(10)));
+    return new MathDecimal(
+      cleaned.toSignificantDigits(12, Decimal.ROUND_HALF_UP).toString(),
+    ).toString();
   }
-  return Number(cleaned.toFixed(precision)).toString();
+  const rounded = cleaned.toDecimalPlaces(precision, Decimal.ROUND_HALF_UP);
+  return (rounded.isZero() ? new MathDecimal(0) : rounded).toString();
 }
 
 type Token =
-  | { type: "num"; value: number }
+  | { type: "num"; value: string }
   | { type: "const"; name: "PI" | "E" }
   | { type: "var" }
   | { type: "func"; name: string }
   | { type: "op"; value: string };
 
 const FUNC_NAMES = new Set([
+  "asinh",
+  "acosh",
+  "atanh",
+  "sinh",
+  "cosh",
+  "tanh",
+  "atan2",
   "asin",
   "acos",
   "atan",
@@ -142,9 +180,10 @@ function tokenizeMathExpression(raw: string, allowVariableX: boolean): Token[] {
       const slice = input.slice(i);
       const match = slice.match(/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+\-−]?\d+)?/);
       if (!match) throw new Error("Invalid expression");
-      const value = Number(match[0].replace(/−/g, "-"));
-      if (!Number.isFinite(value)) throw new Error("Math error");
-      rawTokens.push({ type: "num", value });
+      const normalized = match[0].replace(/−/g, "-");
+      const dec = new MathDecimal(normalized);
+      if (!dec.isFinite()) throw new Error("Math error");
+      rawTokens.push({ type: "num", value: normalized });
       i += match[0].length;
       continue;
     }
@@ -206,6 +245,7 @@ function tokenizeMathExpression(raw: string, allowVariableX: boolean): Token[] {
       "°": "°",
       "(": "(",
       ")": ")",
+      ",": ",",
       "√": "√",
       "∛": "∛",
     };
@@ -253,6 +293,18 @@ function tokenizeMathExpression(raw: string, allowVariableX: boolean): Token[] {
   return tokens;
 }
 
+export function angleToRadians(value: number, angleMode: AngleMode): number {
+  if (angleMode === "DEG") return (value * Math.PI) / 180;
+  if (angleMode === "GRAD") return (value * Math.PI) / 200;
+  return value;
+}
+
+export function radiansToAngle(radians: number, angleMode: AngleMode): number {
+  if (angleMode === "DEG") return (radians * 180) / Math.PI;
+  if (angleMode === "GRAD") return (radians * 200) / Math.PI;
+  return radians;
+}
+
 function evalTrig(
   name: "sin" | "cos" | "tan" | "asin" | "acos" | "atan",
   v: number,
@@ -261,8 +313,40 @@ function evalTrig(
   if (name === "asin" || name === "acos" || name === "atan") {
     const rad = name === "asin" ? Math.asin(v) : name === "acos" ? Math.acos(v) : Math.atan(v);
     if (!Number.isFinite(rad)) throw new Error("Math error");
-    const factor = angleMode === "DEG" ? 180 / Math.PI : angleMode === "GRAD" ? 200 / Math.PI : 1;
-    const out = rad * factor;
+    if (angleMode === "DEG") {
+      if (name === "asin") {
+        if (v === 0) return 0;
+        if (v === 0.5) return 30;
+        if (v === -0.5) return -30;
+        if (v === 1) return 90;
+        if (v === -1) return -90;
+      } else if (name === "acos") {
+        if (v === 1) return 0;
+        if (v === 0.5) return 60;
+        if (v === 0) return 90;
+        if (v === -0.5) return 120;
+        if (v === -1) return 180;
+      } else if (name === "atan") {
+        if (v === 0) return 0;
+        if (v === 1) return 45;
+        if (v === -1) return -45;
+      }
+    } else if (angleMode === "GRAD") {
+      if (name === "asin") {
+        if (v === 0) return 0;
+        if (v === 1) return 100;
+        if (v === -1) return -100;
+      } else if (name === "acos") {
+        if (v === 1) return 0;
+        if (v === 0) return 100;
+        if (v === -1) return 200;
+      } else if (name === "atan") {
+        if (v === 0) return 0;
+        if (v === 1) return 50;
+        if (v === -1) return -50;
+      }
+    }
+    const out = radiansToAngle(rad, angleMode);
     return Math.abs(out) < 1e-15 ? 0 : out;
   }
 
@@ -274,7 +358,7 @@ function evalTrig(
       if (deg === 210 || deg === 330) return -0.5;
       if (deg === 90) return 1;
       if (deg === 270) return -1;
-      return Math.sin((deg * Math.PI) / 180);
+      return Math.sin(angleToRadians(deg, "DEG"));
     }
     if (name === "cos") {
       if (deg === 90 || deg === 270) return 0;
@@ -282,13 +366,13 @@ function evalTrig(
       if (deg === 120 || deg === 240) return -0.5;
       if (deg === 0) return 1;
       if (deg === 180) return -1;
-      return Math.cos((deg * Math.PI) / 180);
+      return Math.cos(angleToRadians(deg, "DEG"));
     }
     if (deg === 90 || deg === 270) throw new Error("Undefined");
     if (deg === 0 || deg === 180) return 0;
     if (deg === 45 || deg === 225) return 1;
     if (deg === 135 || deg === 315) return -1;
-    return Math.tan((deg * Math.PI) / 180);
+    return Math.tan(angleToRadians(deg, "DEG"));
   }
 
   if (angleMode === "GRAD") {
@@ -297,32 +381,33 @@ function evalTrig(
       if (grad === 0 || grad === 200) return 0;
       if (grad === 100) return 1;
       if (grad === 300) return -1;
-      return Math.sin((grad * Math.PI) / 200);
+      return Math.sin(angleToRadians(grad, "GRAD"));
     }
     if (name === "cos") {
       if (grad === 100 || grad === 300) return 0;
       if (grad === 0) return 1;
       if (grad === 200) return -1;
-      return Math.cos((grad * Math.PI) / 200);
+      return Math.cos(angleToRadians(grad, "GRAD"));
     }
     if (grad === 100 || grad === 300) throw new Error("Undefined");
     if (grad === 0 || grad === 200) return 0;
     if (grad === 50 || grad === 250) return 1;
     if (grad === 150 || grad === 350) return -1;
-    return Math.tan((grad * Math.PI) / 200);
+    return Math.tan(angleToRadians(grad, "GRAD"));
   }
 
   // RAD
+  const rad = angleToRadians(v, "RAD");
   if (name === "sin") {
-    const r = Math.sin(v);
+    const r = Math.sin(rad);
     return Math.abs(r) < 1e-15 ? 0 : r;
   }
   if (name === "cos") {
-    const r = Math.cos(v);
+    const r = Math.cos(rad);
     return Math.abs(r) < 1e-15 ? 0 : r;
   }
-  if (Math.abs(Math.cos(v)) < 1e-12) throw new Error("Undefined");
-  const r = Math.tan(v);
+  if (Math.abs(Math.cos(rad)) < 1e-12) throw new Error("Undefined");
+  const r = Math.tan(rad);
   return Math.abs(r) < 1e-15 ? 0 : r;
 }
 
@@ -342,28 +427,30 @@ function evaluateTokens(
   tokens: Token[],
   angleMode: AngleMode,
   xValue?: number,
-): number {
+): Decimal {
   let index = 0;
   const peek = (): Token | undefined => tokens[index];
   const take = (): Token | undefined => tokens[index++];
   const isOp = (t: Token | undefined, op: string): boolean =>
     t?.type === "op" && t.value === op;
 
-  const requireFinite = (value: number): number => {
-    if (!Number.isFinite(value)) throw new Error("Math error");
+  const requireFinite = (value: Decimal): Decimal => {
+    if (!value.isFinite()) throw new Error("Math error");
     return value;
   };
 
-  type ParsedValue = { value: number; percent: boolean };
+  type ParsedValue = { value: Decimal; percent: boolean };
 
   const parseExpression = (): ParsedValue => {
     let left = parseTerm();
     while (isOp(peek(), "+") || isOp(peek(), "-")) {
       const opToken = take() as { type: "op"; value: string };
       const right = parseTerm();
-      const delta = right.percent ? left.value * right.value : right.value;
+      const delta = right.percent ? left.value.mul(right.value) : right.value;
       left = {
-        value: requireFinite(opToken.value === "+" ? left.value + delta : left.value - delta),
+        value: requireFinite(
+          opToken.value === "+" ? left.value.plus(delta) : left.value.minus(delta),
+        ),
         percent: false,
       };
     }
@@ -375,15 +462,15 @@ function evaluateTokens(
     while (isOp(peek(), "*") || isOp(peek(), "/") || isOp(peek(), "mod")) {
       const opToken = take() as { type: "op"; value: string };
       const right = parseUnary();
-      if ((opToken.value === "/" || opToken.value === "mod") && right.value === 0) {
+      if ((opToken.value === "/" || opToken.value === "mod") && right.value.isZero()) {
         throw new Error("Division by zero");
       }
       const value =
         opToken.value === "*"
-          ? left.value * right.value
+          ? left.value.mul(right.value)
           : opToken.value === "/"
-            ? left.value / right.value
-            : left.value % right.value;
+            ? left.value.div(right.value)
+            : left.value.mod(right.value);
       left = { value: requireFinite(value), percent: false };
     }
     return left;
@@ -397,7 +484,7 @@ function evaluateTokens(
     if (isOp(peek(), "-")) {
       take();
       const value = parseUnary();
-      return { value: -value.value, percent: value.percent };
+      return { value: value.value.negated(), percent: value.percent };
     }
     return parsePower();
   };
@@ -407,12 +494,17 @@ function evaluateTokens(
     if (isOp(peek(), "^")) {
       take();
       const exponent = parseUnary();
-      return { value: requireFinite(base.value ** exponent.value), percent: false };
+      return { value: requireFinite(base.value.pow(exponent.value)), percent: false };
     }
     if (isOp(peek(), "√")) {
       take();
       const radicand = parseUnary();
-      return { value: requireFinite(nthRoot(base.value, radicand.value)), percent: false };
+      return {
+        value: requireFinite(
+          new MathDecimal(nthRoot(base.value.toNumber(), radicand.value.toNumber())),
+        ),
+        percent: false,
+      };
     }
     return base;
   };
@@ -422,11 +514,25 @@ function evaluateTokens(
     while (isOp(peek(), "%") || isOp(peek(), "!") || isOp(peek(), "°")) {
       const opToken = take() as { type: "op"; value: string };
       if (opToken.value === "%") {
-        result = { value: result.value / 100, percent: true };
+        result = { value: result.value.div(100), percent: true };
       } else if (opToken.value === "!") {
-        result = { value: requireFinite(factorial(result.value)), percent: false };
+        result = {
+          value: requireFinite(new MathDecimal(factorial(result.value.toNumber()))),
+          percent: false,
+        };
+      } else if (opToken.value === "°") {
+        if (angleMode === "RAD") {
+          result = {
+            value: result.value.mul(MathDecimal.acos(-1)).div(180),
+            percent: false,
+          };
+        } else if (angleMode === "GRAD") {
+          result = {
+            value: result.value.mul(10).div(9),
+            percent: false,
+          };
+        }
       }
-      // "°" is a unit marker; angle conversion is governed by angleMode
     }
     return result;
   };
@@ -443,30 +549,59 @@ function evaluateTokens(
     }
 
     if (token.type === "num") {
-      return { value: token.value, percent: false };
+      return { value: new MathDecimal(token.value), percent: false };
     }
 
     if (token.type === "const") {
-      return { value: token.name === "PI" ? Math.PI : Math.E, percent: false };
+      return {
+        value:
+          token.name === "PI"
+            ? MathDecimal.acos(-1)
+            : new MathDecimal(1).exp(),
+        percent: false,
+      };
     }
 
     if (token.type === "var") {
       if (xValue === undefined) throw new Error("Invalid expression");
-      return { value: xValue, percent: false };
+      return { value: new MathDecimal(xValue), percent: false };
     }
 
     if (token.type === "op" && (token.value === "√" || token.value === "∛")) {
       const arg = isOp(peek(), "(") ? parsePrimary() : parseUnary();
-      const val = token.value === "√" ? Math.sqrt(arg.value) : Math.cbrt(arg.value);
-      return { value: requireFinite(val), percent: false };
+      if (token.value === "√") {
+        if (arg.value.isNegative()) throw new Error("Math error");
+        return { value: requireFinite(arg.value.sqrt()), percent: false };
+      }
+      return { value: requireFinite(arg.value.cbrt()), percent: false };
     }
 
     if (token.type === "func") {
       if (!isOp(take(), "(")) throw new Error("Invalid expression");
       const arg = parseExpression();
+      if (token.name === "atan2") {
+        if (!isOp(take(), ",")) throw new Error("Invalid expression");
+        const arg2 = parseExpression();
+        if (!isOp(take(), ")")) throw new Error("Invalid expression");
+        const y = arg.value.toNumber();
+        const x = arg2.value.toNumber();
+        if (!Number.isFinite(y) || !Number.isFinite(x)) throw new Error("Math error");
+        if (y === 0 && x === 0) throw new Error("Undefined");
+        const rad = Math.atan2(y, x);
+        let out = radiansToAngle(rad, angleMode);
+        if (Math.abs(out) < 1e-15) out = 0;
+        else if (
+          (angleMode === "DEG" || angleMode === "GRAD") &&
+          Math.abs(out - Math.round(out)) < 1e-12
+        ) {
+          out = Math.round(out);
+        }
+        return { value: requireFinite(new MathDecimal(out)), percent: false };
+      }
       if (!isOp(take(), ")")) throw new Error("Invalid expression");
-      const v = arg.value;
-      let out: number;
+      const vDec = arg.value;
+      const v = vDec.toNumber();
+      let out: Decimal;
       switch (token.name) {
         case "sin":
         case "cos":
@@ -474,26 +609,46 @@ function evaluateTokens(
         case "asin":
         case "acos":
         case "atan":
-          out = evalTrig(token.name, v, angleMode);
+          out = new MathDecimal(evalTrig(token.name, v, angleMode));
+          break;
+        case "sinh":
+          out = new MathDecimal(Math.sinh(v));
+          break;
+        case "cosh":
+          out = new MathDecimal(Math.cosh(v));
+          break;
+        case "tanh":
+          out = new MathDecimal(Math.tanh(v));
+          break;
+        case "asinh":
+          out = new MathDecimal(Math.asinh(v));
+          break;
+        case "acosh":
+          if (v < 1) throw new Error("Math error");
+          out = new MathDecimal(Math.acosh(v));
+          break;
+        case "atanh":
+          if (Math.abs(v) >= 1) throw new Error("Math error");
+          out = new MathDecimal(Math.atanh(v));
           break;
         case "log":
         case "log10":
-          if (v <= 0) throw new Error("Math error");
-          out = Math.log10(v);
+          if (vDec.lte(0)) throw new Error("Math error");
+          out = vDec.log(10);
           break;
         case "ln":
-          if (v <= 0) throw new Error("Math error");
-          out = Math.log(v);
+          if (vDec.lte(0)) throw new Error("Math error");
+          out = vDec.ln();
           break;
         case "sqrt":
-          if (v < 0) throw new Error("Math error");
-          out = Math.sqrt(v);
+          if (vDec.isNegative()) throw new Error("Math error");
+          out = vDec.sqrt();
           break;
         case "cbrt":
-          out = Math.cbrt(v);
+          out = vDec.cbrt();
           break;
         case "abs":
-          out = Math.abs(v);
+          out = vDec.abs();
           break;
         default:
           throw new Error("Invalid expression");
@@ -519,7 +674,14 @@ export function evaluateExpression(
 ): string {
   const trimmed = raw.trim();
   if (!trimmed) return "0";
-  const tokens = tokenizeMathExpression(trimmed, false);
+  let depth = 0;
+  for (const ch of trimmed) {
+    if (ch === "(") depth += 1;
+    else if (ch === ")") depth -= 1;
+    if (depth < 0) throw new Error("Invalid expression");
+  }
+  const balanced = depth > 0 ? `${trimmed}${")".repeat(depth)}` : trimmed;
+  const tokens = tokenizeMathExpression(balanced, false);
   const value = evaluateTokens(tokens, angleMode);
   return formatNumber(value, precision);
 }
@@ -664,7 +826,7 @@ export function evaluateGraphPoint(rawExpr: string, x: number): number {
   if (!body) return NaN;
   try {
     const tokens = tokenizeMathExpression(body, true);
-    const val = evaluateTokens(tokens, "RAD", x);
+    const val = evaluateTokens(tokens, "RAD", x).toNumber();
     return Number.isFinite(val) ? val : NaN;
   } catch {
     return NaN;

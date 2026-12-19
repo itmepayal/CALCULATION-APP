@@ -15,6 +15,17 @@ import {
   PRIVACY_POLICY_URL,
   SUPPORT_EMAIL,
 } from "@/constants/appInfo";
+import {
+  buildShareMessage,
+  invokeNativeShare,
+  isValidExternalHttpUrl,
+  isValidSupportEmail,
+  openExternalUrlSafely,
+  resolveAppVersion,
+  resolveBuildNumber,
+  resolveFeedbackEndpoint,
+  resolvePlayStoreUrl,
+} from "@/utils/appInfoHelpers";
 import { useAppTheme } from "@/context/ThemeContext";
 import { Ionicons } from "@expo/vector-icons";
 import Constants from "expo-constants";
@@ -31,36 +42,18 @@ import {
   View,
 } from "react-native";
 
-const APP_VERSION = Constants.expoConfig?.version ?? "1.0.0";
+const APP_VERSION = resolveAppVersion(Constants.expoConfig);
 
-const BUILD_NUMBER: string | null = (() => {
-  if (Platform.OS === "android") {
-    const code = Constants.expoConfig?.android?.versionCode;
-    return code != null ? String(code) : null;
-  }
-  if (Platform.OS === "ios") {
-    const build = Constants.expoConfig?.ios?.buildNumber;
-    return build ? String(build) : null;
-  }
-  return null;
-})();
+const BUILD_NUMBER: string | null = resolveBuildNumber(
+  Constants.expoConfig,
+  Platform.OS,
+);
 
-const PLAY_STORE_URL: string | null = (() => {
-  const extraUrl = Constants.expoConfig?.extra?.playStoreUrl;
-  if (typeof extraUrl === "string" && extraUrl.trim().length > 0) {
-    return extraUrl.trim();
-  }
-  const androidPkg = Constants.expoConfig?.android?.package;
-  if (typeof androidPkg === "string" && androidPkg.trim().length > 0) {
-    return `https://play.google.com/store/apps/details?id=${androidPkg.trim()}`;
-  }
-  return null;
-})();
+const PLAY_STORE_URL: string | null = resolvePlayStoreUrl(Constants.expoConfig);
 
-const FEEDBACK_ENDPOINT: string | null = (() => {
-  const url = Constants.expoConfig?.extra?.feedbackUrl;
-  return typeof url === "string" && url.trim().length > 0 ? url.trim() : null;
-})();
+const FEEDBACK_ENDPOINT: string | null = resolveFeedbackEndpoint(
+  Constants.expoConfig,
+);
 
 function CalcProLogo({ size = 64 }: { size?: number }) {
   const { accent, accentText, accentConfig, theme } = useAppTheme();
@@ -248,7 +241,8 @@ export function AboutAppScreen({
 }: {
   onNavigate: (s: ScreenId) => void;
 }) {
-  const { accent, accentConfig, theme } = useAppTheme();
+  const { accent, accentConfig, theme, fontScale } = useAppTheme();
+  const supportEmailValid = isValidSupportEmail(SUPPORT_EMAIL);
 
   const infoRows: { label: string; value: string }[] = [
     { label: "App Version", value: `v${APP_VERSION}` },
@@ -260,13 +254,12 @@ export function AboutAppScreen({
   ];
 
   const openPrivacyPolicy = async () => {
-    if (PRIVACY_POLICY_URL.includes("YOUR-USERNAME")) {
+    if (!isValidExternalHttpUrl(PRIVACY_POLICY_URL)) {
       onNavigate("PrivacyPolicy");
       return;
     }
-    try {
-      await Linking.openURL(PRIVACY_POLICY_URL);
-    } catch {
+    const outcome = await openExternalUrlSafely(PRIVACY_POLICY_URL, Linking);
+    if (!outcome.opened) {
       onNavigate("PrivacyPolicy");
     }
   };
@@ -402,30 +395,45 @@ export function AboutAppScreen({
               </Text>
             </View>
           ))}
+          {supportEmailValid ? (
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={`Email support at ${SUPPORT_EMAIL}`}
+              onPress={() => {
+                void openExternalUrlSafely(
+                  `mailto:${SUPPORT_EMAIL}`,
+                  Linking,
+                ).then((res) => {
+                  if (!res.opened) {
+                    AppToast.error("Could not open your email app.");
+                  }
+                });
+              }}
+              style={[
+                styles.infoRow,
+                { borderBottomWidth: BorderWidth.hairline, borderBottomColor: theme.borderSubtle },
+              ]}
+            >
+              <Text style={[styles.infoLabel, { color: theme.textSecondary, fontSize: Math.round(13 * fontScale) }]}>
+                Support Email
+              </Text>
+              <Text style={[styles.infoValue, { color: accent, fontSize: Math.round(13 * fontScale) }]} numberOfLines={2}>
+                {SUPPORT_EMAIL}
+              </Text>
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityRole="link"
-            onPress={() => {
-              void Linking.openURL(`mailto:${SUPPORT_EMAIL}`).catch(() => {
-                AppToast.error("Could not open your email app.");
-              });
-            }}
-            style={[
-              styles.infoRow,
-              { borderBottomWidth: BorderWidth.hairline, borderBottomColor: theme.borderSubtle },
-            ]}
-          >
-            <Text style={[styles.infoLabel, { color: theme.textSecondary }]}>Support Email</Text>
-            <Text style={[styles.infoValue, { color: accent }]} numberOfLines={2}>
-              {SUPPORT_EMAIL}
-            </Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="link"
+            accessibilityLabel="Open Privacy Policy"
             onPress={() => void openPrivacyPolicy()}
             style={styles.infoRow}
           >
-            <Text style={[styles.infoLabel, { color: theme.textSecondary }]}>Privacy Policy</Text>
-            <Text style={[styles.infoValue, { color: accent }]}>Open policy</Text>
+            <Text style={[styles.infoLabel, { color: theme.textSecondary, fontSize: Math.round(13 * fontScale) }]}>
+              Privacy Policy
+            </Text>
+            <Text style={[styles.infoValue, { color: accent, fontSize: Math.round(13 * fontScale) }]}>
+              Open policy
+            </Text>
           </Pressable>
         </View>
       </ScrollView>
@@ -445,31 +453,20 @@ export function ShareAppScreen({
   const { accent, accentConfig, theme } = useAppTheme();
   const [sharing, setSharing] = useState(false);
 
-  const shareMessage = PLAY_STORE_URL
-    ? `Try Calculation – a simple and powerful calculator experience. Download it here: ${PLAY_STORE_URL}`
-    : "Try Calculation – a simple and powerful calculator experience.";
+  const shareMessage = buildShareMessage(APP_NAME, PLAY_STORE_URL);
 
   const handleShare = async () => {
     if (sharing) return;
     setSharing(true);
     try {
-      const result = await Share.share(
-        {
-          title: "Share Calculation",
-          message: shareMessage,
-        },
-        {
-          dialogTitle: "Share Calculation",
-        },
-      );
-
-      if (result.action === Share.sharedAction) {
-        AppToast.success("Thanks for sharing Calculation");
-      } else if (result.action === Share.dismissedAction) {
+      const outcome = await invokeNativeShare(Share.share, APP_NAME, shareMessage);
+      if (outcome === "shared") {
+        AppToast.success(`Thanks for sharing ${APP_NAME}`);
+      } else if (outcome === "dismissed") {
         AppToast.info("Share cancelled");
+      } else {
+        AppToast.error("Unable to open the share sheet on this device");
       }
-    } catch {
-      AppToast.error("Unable to open the share sheet on this device");
     } finally {
       setSharing(false);
     }
@@ -632,20 +629,18 @@ export function RateUsScreen({
         type: "info",
         title: "Play Store Link Unavailable",
         message:
-          "A Google Play Store package ID or URL is not configured in app.json yet.",
+          "A Google Play Store package ID or URL is not configured in this build yet.",
       });
       return;
     }
 
-    try {
-      const supported = await Linking.canOpenURL(PLAY_STORE_URL);
-      if (!supported) {
-        AppToast.error("Unable to open the Play Store on this device");
-        return;
-      }
-      await Linking.openURL(PLAY_STORE_URL);
-    } catch {
-      AppToast.error("Could not open Play Store");
+    const outcome = await openExternalUrlSafely(PLAY_STORE_URL, Linking);
+    if (!outcome.opened) {
+      AppToast.error(
+        outcome.reason === "unsupported"
+          ? "Unable to open the Play Store on this device"
+          : "Could not open Play Store",
+      );
     }
   };
 
@@ -774,10 +769,15 @@ export function RateUsScreen({
             disabled={submitting}
           />
           <FlatButton
-            title="Rate on Play Store"
+            title={
+              PLAY_STORE_URL
+                ? "Rate on Play Store"
+                : "Play Store Listing Unavailable"
+            }
             icon="logo-google-playstore"
             variant="outlined"
             onPress={handleRateOnPlayStore}
+            disabled={!PLAY_STORE_URL}
           />
         </View>
       </ScrollView>
@@ -808,7 +808,7 @@ const PRIVACY_SECTIONS: { title: string; body: string }[] = [
   },
   {
     title: "5. Data deletion",
-    body: "You can delete saved app data by clearing calculation history, using Clear All Data in Settings, or uninstalling the app. Clear All Data removes app data stored on this device, including history, favorites, preferences, and cached rates.",
+    body: "You can delete saved calculation history by clearing history in the History tab, or remove all app data by uninstalling the app.",
   },
   {
     title: "6. Children",

@@ -22,21 +22,24 @@ import {
   formatInterestCurrency,
   InterestDurationUnit,
 } from "@/utils/finance";
+import { PrecisionMode } from "@/utils/math";
 import { parseUserDecimal } from "@/utils/precision";
 
 interface Props {
   onNavigate: (s: ScreenId) => void;
 }
 
-const fmtCurrency = (v: number) =>
-  `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const fmtCurrency = (v: number, precision: PrecisionMode = "auto") => {
+  const digits = precision === "auto" ? 2 : precision;
+  return `₹${v.toLocaleString("en-IN", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+};
 
 /* -------------------------------------------------------------------------- */
 /*                               GST CALCULATOR                               */
 /* -------------------------------------------------------------------------- */
 
 export function GSTCalculatorScreen({ onNavigate }: Props) {
-  const { accent, accentText, theme } = useAppTheme();
+  const { accent, accentText, theme, precision } = useAppTheme();
   const [mode, setMode] = useState<"Exclusive" | "Inclusive">("Exclusive");
   const [amount, setAmount] = useState("10000");
   const [rate, setRate] = useState("18");
@@ -121,12 +124,13 @@ export function GSTCalculatorScreen({ onNavigate }: Props) {
         label={mode === "Exclusive" ? "FINAL AMOUNT (WITH GST)" : "ORIGINAL AMOUNT (PRE-GST)"}
         value={fmtCurrency(
           mode === "Exclusive" ? res.finalAmount : res.originalAmount,
+          precision,
         )}
-        subtitle={`Total GST (${rate || 0}%): ${fmtCurrency(res.gstAmount)}`}
+        subtitle={`Total GST (${rate || 0}%): ${fmtCurrency(res.gstAmount, precision)}`}
         metrics={[
-          { label: "CGST", value: fmtCurrency(res.cgst) },
-          { label: "SGST", value: fmtCurrency(res.sgst) },
-          { label: "IGST", value: fmtCurrency(res.igst) },
+          { label: "CGST", value: fmtCurrency(res.cgst, precision) },
+          { label: "SGST", value: fmtCurrency(res.sgst, precision) },
+          { label: "IGST", value: fmtCurrency(res.igst, precision) },
         ]}
       />
     </ScrollView>
@@ -138,7 +142,7 @@ export function GSTCalculatorScreen({ onNavigate }: Props) {
 /* -------------------------------------------------------------------------- */
 
 export function SIPCalculatorScreen({ onNavigate }: Props) {
-  const { accent, theme } = useAppTheme();
+  const { accent, theme, precision } = useAppTheme();
   const [monthly, setMonthly] = useState("5000");
   const [rate, setRate] = useState("12");
   const [years, setYears] = useState("10");
@@ -201,11 +205,11 @@ export function SIPCalculatorScreen({ onNavigate }: Props) {
 
       <ThemedResultCard
         label="ESTIMATED MATURITY VALUE"
-        value={fmtCurrency(res.maturityValue)}
+        value={fmtCurrency(res.maturityValue, precision)}
         subtitle="Projected estimate only — market returns are not guaranteed."
         metrics={[
-          { label: "Invested", value: fmtCurrency(res.totalInvested) },
-          { label: "Est. Growth", value: fmtCurrency(res.estimatedGain) },
+          { label: "Invested", value: fmtCurrency(res.totalInvested, precision) },
+          { label: "Est. Growth", value: fmtCurrency(res.estimatedGain, precision) },
         ]}
       />
 
@@ -265,10 +269,10 @@ export function SIPCalculatorScreen({ onNavigate }: Props) {
                 Yr {row.year}
               </Text>
               <Text style={[styles.tableCell, { color: theme.textSecondary }]}>
-                {fmtCurrency(row.invested)}
+                {fmtCurrency(row.invested, precision)}
               </Text>
               <Text style={[styles.tableCellBold, { color: accent }]}>
-                {fmtCurrency(row.estimatedValue)}
+                {fmtCurrency(row.estimatedValue, precision)}
               </Text>
             </View>
           ))}
@@ -283,7 +287,7 @@ export function SIPCalculatorScreen({ onNavigate }: Props) {
 /* -------------------------------------------------------------------------- */
 
 export function BusinessCalculatorScreen({ onNavigate }: Props) {
-  const { theme } = useAppTheme();
+  const { theme, precision } = useAppTheme();
   const [cost, setCost] = useState("500");
   const [sell, setSell] = useState("750");
   const [discount, setDiscount] = useState("10");
@@ -381,8 +385,8 @@ export function BusinessCalculatorScreen({ onNavigate }: Props) {
         <>
           <ThemedResultCard
             label={res.status === "breakEven" ? "BREAK-EVEN" : res.isProfit ? "NET PROFIT" : "NET LOSS"}
-            value={fmtCurrency(Math.abs(res.profitOrLoss))}
-            subtitle={`Net Selling: ${fmtCurrency(res.finalSellingPrice)} · With Tax: ${fmtCurrency(res.totalWithTax)}`}
+            value={fmtCurrency(Math.abs(res.profitOrLoss), precision)}
+            subtitle={`Net Selling: ${fmtCurrency(res.finalSellingPrice, precision)} · With Tax: ${fmtCurrency(res.totalWithTax, precision)}`}
             metrics={[
               { label: "Margin", value: res.profitMarginPct == null ? "N/A" : `${res.profitMarginPct.toFixed(1)}%` },
               { label: "Markup", value: res.markupPct == null ? "N/A" : `${res.markupPct.toFixed(1)}%` },
@@ -403,14 +407,14 @@ export function BusinessCalculatorScreen({ onNavigate }: Props) {
               Unit Breakdown
             </Text>
             <Text style={[styles.mutedLine, { color: theme.textSecondary }]}>
-              Discount per unit: {fmtCurrency(res.discountAmount)}
+              Discount per unit: {fmtCurrency(res.discountAmount, precision)}
             </Text>
             <Text style={[styles.mutedLine, { color: theme.textSecondary }]}>
-              Sales tax per unit: {fmtCurrency(res.taxAmount)}
+              Sales tax per unit: {fmtCurrency(res.taxAmount, precision)}
             </Text>
             <Text style={[styles.mutedLine, { color: theme.textSecondary }]}>
               Gross revenue ({res.units} units):{" "}
-              {fmtCurrency(res.finalSellingPrice * res.units)}
+              {fmtCurrency(res.finalSellingPrice * res.units, precision)}
             </Text>
           </View>
         </>

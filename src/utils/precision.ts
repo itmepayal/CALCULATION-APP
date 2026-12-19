@@ -36,15 +36,36 @@ export function formatDecimal(
   const threshold = new Decimal("1e-45");
   const normalized = number.abs().lt(threshold) ? new Decimal(0) : number;
   if (kind === "scientific") {
-    const digits = precision === "auto" ? ROUNDING_POLICY.scientificSignificantDigits : Math.max(1, precision);
-    return normalized.toSignificantDigits(digits, Decimal.ROUND_HALF_UP).toString();
+    if (precision === "auto") {
+      return normalized.toSignificantDigits(12, Decimal.ROUND_HALF_UP).toString();
+    }
+    const rounded = normalized.toDecimalPlaces(precision, Decimal.ROUND_HALF_UP);
+    return (rounded.isZero() ? new Decimal(0) : rounded).toString();
   }
-  const places = kind === "money"
-    ? ROUNDING_POLICY.moneyDecimalPlaces
-    : kind === "bmi"
-      ? ROUNDING_POLICY.bmiDecimalPlaces
-      : ROUNDING_POLICY.percentageDecimalPlaces;
+  const places =
+    precision !== "auto"
+      ? precision
+      : kind === "money"
+        ? ROUNDING_POLICY.moneyDecimalPlaces
+        : kind === "bmi"
+          ? ROUNDING_POLICY.bmiDecimalPlaces
+          : ROUNDING_POLICY.percentageDecimalPlaces;
   return normalized.toDecimalPlaces(places, Decimal.ROUND_HALF_UP).toFixed(places);
+}
+
+export function formatToolNumber(
+  value: number | Decimal.Value,
+  precision: number | "auto" = "auto",
+  fallbackAutoDecimals = 2,
+): string {
+  const num = new Decimal(value);
+  if (!num.isFinite()) return "0";
+  const threshold = new Decimal("1e-45");
+  const normalized = num.isZero() || num.abs().lt(threshold) ? new Decimal(0) : num;
+  if (precision === "auto") {
+    return normalized.toDecimalPlaces(fallbackAutoDecimals, Decimal.ROUND_HALF_UP).toString();
+  }
+  return normalized.toDecimalPlaces(precision, Decimal.ROUND_HALF_UP).toFixed(precision);
 }
 
 export function formatMoney(value: Decimal.Value): string {

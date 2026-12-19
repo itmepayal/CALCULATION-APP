@@ -23,7 +23,8 @@ import {
 } from "@/constants/calc-theme";
 import { FontFamily } from "@/constants/typography";
 import { SciLayoutMode, useAppTheme } from "@/context/ThemeContext";
-import { AngleMode, PrecisionMode } from "@/utils/math";
+import { AngleMode, formatNumber, PrecisionMode } from "@/utils/math";
+import { Decimal } from "decimal.js";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Clipboard from "expo-clipboard";
@@ -43,26 +44,63 @@ import {
 /*                             HISTORY & FAVORITES                            */
 /* -------------------------------------------------------------------------- */
 
+const TOOL_LABELS: Partial<Record<ScreenId, { title: string; icon: keyof typeof Ionicons.glyphMap }>> = {
+  Calculator: { title: "Standard Calculator", icon: "calculator-outline" },
+  Scientific: { title: "Scientific Calculator", icon: "flask-outline" },
+  Graph: { title: "Graph Calculator", icon: "analytics-outline" },
+  MathSolver: { title: "Smart Math Solver", icon: "git-branch-outline" },
+  UnitConverter: { title: "Unit Converter", icon: "resize-outline" },
+  CurrencyConverter: { title: "Currency Converter", icon: "cash-outline" },
+  Loan: { title: "Loan Calculator", icon: "home-outline" },
+  PercentageTip: { title: "Percentage Calculator", icon: "pricetag-outline" },
+  Tip: { title: "Tip Calculator", icon: "restaurant-outline" },
+  BMI: { title: "BMI Calculator", icon: "heart-outline" },
+  Age: { title: "Age Calculator", icon: "person-outline" },
+  GSTCalculator: { title: "GST Calculator", icon: "receipt-outline" },
+  SIPCalculator: { title: "SIP Calculator", icon: "trending-up-outline" },
+  BusinessCalculator: { title: "Business Calculator", icon: "briefcase-outline" },
+  InterestCalculator: { title: "Interest & FD Calculator", icon: "wallet-outline" },
+  SpecializedHub: { title: "Specialized Hub", icon: "grid-outline" },
+};
+
+function formatHistoryResult(raw: string, precision: PrecisionMode): string {
+  const trimmed = raw.trim();
+  if (!/^-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed)) {
+    return raw;
+  }
+  try {
+    return formatNumber(new Decimal(trimmed), precision);
+  } catch {
+    return raw;
+  }
+}
+
 export function HistoryScreen({
   mode,
   history,
+  favoriteTools = [],
   onToggleFavorite,
+  onToggleFavoriteTool,
   onTogglePin,
   onDeleteEntry,
   onSelectExpression,
+  onOpenTool,
   onClearHistory,
   onBack,
 }: {
   mode: "History" | "Favorites";
   history: HistoryItem[];
+  favoriteTools?: ScreenId[];
   onToggleFavorite: (id: string) => void;
+  onToggleFavoriteTool?: (id: ScreenId) => void;
   onTogglePin?: (id: string) => void;
   onDeleteEntry: (id: string) => void;
-  onSelectExpression: (expr: string) => void;
+  onSelectExpression: (expr: string, category?: string) => void;
+  onOpenTool?: (id: ScreenId) => void;
   onClearHistory: () => void;
   onBack?: () => void;
 }) {
-  const { accent, accentConfig, theme, fontScale, triggerHaptic } = useAppTheme();
+  const { accent, accentConfig, theme, fontScale, precision, triggerHaptic } = useAppTheme();
   const gradients = getThemeGradients(theme, accentConfig);
   const [filter, setFilter] = useState<
     "All" | "Recent" | "Favorites" | "Pinned"
@@ -104,12 +142,29 @@ export function HistoryScreen({
   };
 
   const renderHistoryItem = useCallback(
-    ({ item, index }: { item: HistoryItem; index: number }) => (
+    ({ item, index }: { item: HistoryItem; index: number }) => {
+      const formattedResult = formatHistoryResult(item.result, precision);
+      return (
       <AnimatedListItem index={index}>
         <Pressable
           onPress={() => {
             triggerHaptic("light");
-            onSelectExpression(item.expression);
+            onSelectExpression(item.expression, item.category);
+          }}
+          onLongPress={() => {
+            triggerHaptic("medium");
+            AppAlert.confirm({
+              type: "warning",
+              title: "Delete Entry?",
+              message: `Remove "${item.expression} = ${formattedResult}"?`,
+              confirmText: "Delete",
+              cancelText: "Cancel",
+              destructive: true,
+              onConfirm: () => {
+                onDeleteEntry(item.id);
+                AppToast.info("Entry deleted");
+              },
+            });
           }}
           style={({ pressed }) => [
             styles.historyCard,
@@ -152,7 +207,7 @@ export function HistoryScreen({
               ]}
               numberOfLines={1}
             >
-              = {item.result}
+              = {formattedResult}
             </Text>
             <View style={styles.timeRow}>
               <Text style={[styles.historyTime, { color: theme.textMuted }]}>
@@ -196,14 +251,17 @@ export function HistoryScreen({
           </Pressable>
         </Pressable>
       </AnimatedListItem>
-    ),
+      );
+    },
     [
       accent,
       fontScale,
       gradients.iconContainer,
       mode,
+      onDeleteEntry,
       onSelectExpression,
       onToggleFavorite,
+      precision,
       theme.accentSoftBorder,
       theme.border,
       theme.card,
@@ -244,6 +302,59 @@ export function HistoryScreen({
           />
         )}
 
+        {mode === "Favorites" && favoriteTools.length > 0 && (
+          <View style={{ gap: Spacing.sm }}>
+            <Text style={[styles.groupTitle, { color: theme.textMuted }]}>
+              FAVORITE TOOLS
+            </Text>
+            {favoriteTools.map((toolId) => {
+              const info = TOOL_LABELS[toolId] ?? { title: toolId, icon: "apps-outline" as const };
+              return (
+                <Pressable
+                  key={toolId}
+                  onPress={() => {
+                    triggerHaptic("light");
+                    onOpenTool?.(toolId);
+                  }}
+                  style={({ pressed }) => [
+                    styles.historyCard,
+                    { backgroundColor: theme.card, borderColor: theme.border },
+                    !theme.isDark && Shadows.card,
+                    pressed && { opacity: 0.85 },
+                  ]}
+                >
+                  <LinearGradient
+                    colors={gradients.iconContainer}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={[styles.iconTile, { borderColor: theme.accentSoftBorder }]}
+                  >
+                    <Ionicons name={info.icon} size={19} color={accent} />
+                  </LinearGradient>
+                  <Text
+                    style={[styles.historyRes, { color: theme.textPrimary, flex: 1, fontSize: Math.round(15 * fontScale) }]}
+                    numberOfLines={1}
+                  >
+                    {info.title}
+                  </Text>
+                  <Pressable
+                    onPress={() => {
+                      triggerHaptic("light");
+                      onToggleFavoriteTool?.(toolId);
+                      AppToast.info("Removed from Favorites");
+                    }}
+                    hitSlop={10}
+                    accessibilityLabel={`Remove ${info.title} from favorites`}
+                    style={styles.moreDots}
+                  >
+                    <Ionicons name="star" size={18} color={accent} />
+                  </Pressable>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+
         {mode === "Favorites" && items.length > 0 && (
           <Text style={[styles.groupTitle, { color: theme.textMuted }]}>
             FAVORITE CALCULATIONS
@@ -252,13 +363,24 @@ export function HistoryScreen({
       </View>
     ),
     [
+      accent,
       activeFilter,
+      favoriteTools,
+      fontScale,
+      gradients.iconContainer,
       history.length,
       items.length,
       mode,
       onBack,
       onClearHistory,
+      onOpenTool,
+      onToggleFavoriteTool,
+      theme.accentSoftBorder,
+      theme.border,
+      theme.card,
+      theme.isDark,
       theme.textMuted,
+      theme.textPrimary,
       triggerHaptic,
     ],
   );
@@ -272,19 +394,21 @@ export function HistoryScreen({
         renderItem={renderHistoryItem}
         ListHeaderComponent={listHeader}
         ListEmptyComponent={
-          <EmptyState
-            icon={mode === "Favorites" ? "heart-outline" : "time-outline"}
-            title={
-              mode === "Favorites"
-                ? "No favorite calculations"
-                : "No calculations yet"
-            }
-            message={
-              activeFilter === "Favorites"
-                ? "Tap the menu icon on any calculation in History to favorite it."
-                : "Your recent calculations will appear here."
-            }
-          />
+          mode === "Favorites" && favoriteTools.length > 0 ? undefined : (
+            <EmptyState
+              icon={mode === "Favorites" ? "heart-outline" : "time-outline"}
+              title={
+                mode === "Favorites"
+                  ? "No favorites yet"
+                  : "No calculations yet"
+              }
+              message={
+                activeFilter === "Favorites"
+                  ? "Star a tool or favorite a calculation in History to see it here."
+                  : "Your recent calculations will appear here."
+              }
+            />
+          )
         }
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -444,7 +568,25 @@ type PickerKind =
 
 const FONT_SIZES = ["Small", "Medium", "Large"] as const;
 const SURFACE_MODES: ThemeSurfaceMode[] = ["dark", "amoled", "glass", "light", "system"];
-const PRECISION_OPTIONS: PrecisionMode[] = ["auto", 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const PRECISION_OPTIONS: PrecisionMode[] = [
+  "auto",
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+];
 const ANGLE_MODES: AngleMode[] = ["DEG", "RAD", "GRAD"];
 const SCI_LAYOUTS: { id: SciLayoutMode; label: string }[] = [
   { id: "standard", label: "Standard" },
@@ -522,10 +664,8 @@ function SettingsRow({
 
 export function SettingsScreen({
   onNavigate,
-  onClearAllData,
 }: {
   onNavigate: (s: ScreenId) => void;
-  onClearAllData: () => Promise<void>;
 }) {
   const {
     accent,
@@ -576,23 +716,6 @@ export function SettingsScreen({
     } catch {
       onNavigate("PrivacyPolicy");
     }
-  };
-
-  const requestClearAllData = () => {
-    AppAlert.confirm({
-      type: "warning",
-      title: "Clear All Data?",
-      message:
-        "History, favorites, currency and unit preferences, cached rates, and app settings will be permanently removed from this device.",
-      confirmText: "Delete",
-      cancelText: "Cancel",
-      destructive: true,
-      onConfirm: () => {
-        void onClearAllData().catch(() => {
-          AppToast.error("Could not clear app data. Please try again.");
-        });
-      },
-    });
   };
 
   return (
@@ -770,25 +893,6 @@ export function SettingsScreen({
         />
       </View>
 
-      <Text style={[styles.groupTitle, { color: theme.textMuted }]}>DATA</Text>
-      <View
-        style={[
-          styles.groupCard,
-          { backgroundColor: theme.card, borderColor: theme.border },
-          !theme.isDark && Shadows.card,
-        ]}
-      >
-        <SettingsRow
-          icon="trash-outline"
-          label="Clear All Data"
-          isLast
-          onPress={requestClearAllData}
-          trailing={
-            <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
-          }
-        />
-      </View>
-
       {/* About & Support */}
       <Text style={[styles.groupTitle, { color: theme.textMuted }]}>
         ABOUT & SUPPORT
@@ -940,7 +1044,7 @@ export function SettingsScreen({
                 style={[styles.sheetAction, { borderColor: theme.borderSubtle }]}
               >
                 <Text style={[styles.sheetActionText, { color: theme.text, flex: 1 }]}>
-                  {p === "auto" ? "Auto (up to 10 digits)" : `${p} decimal ${p === 1 ? "digit" : "digits"}`}
+                  {p === "auto" ? "Auto (up to 12 sig. digits)" : `${p} decimal ${p === 1 ? "digit" : "digits"}`}
                 </Text>
                 {precision === p && <Ionicons name="checkmark-circle" size={20} color={accent} />}
               </Pressable>

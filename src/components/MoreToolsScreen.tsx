@@ -153,8 +153,12 @@ const ALL_TOOLS: ToolItem[] = [
 
 export function MoreToolsScreen({
   onNavigate,
+  favoriteTools = [],
+  onToggleFavoriteTool,
 }: {
   onNavigate: (s: ScreenId) => void;
+  favoriteTools?: ScreenId[];
+  onToggleFavoriteTool?: (id: ScreenId) => void;
 }) {
   const { theme, triggerHaptic } = useAppTheme();
   const [selectedCategory, setSelectedCategory] =
@@ -196,6 +200,15 @@ export function MoreToolsScreen({
             subtitle={specializedItem.sub}
             icon={specializedItem.icon}
             badge={specializedItem.badge}
+            isFavorite={favoriteTools.includes(specializedItem.id)}
+            onToggleFavorite={
+              onToggleFavoriteTool
+                ? () => {
+                    triggerHaptic("light");
+                    onToggleFavoriteTool(specializedItem.id);
+                  }
+                : undefined
+            }
             onPress={() => {
               triggerHaptic("light");
               onNavigate(specializedItem.id);
@@ -218,6 +231,15 @@ export function MoreToolsScreen({
             subtitle={tool.sub}
             icon={tool.icon}
             animationIndex={index}
+            isFavorite={favoriteTools.includes(tool.id)}
+            onToggleFavorite={
+              onToggleFavoriteTool
+                ? () => {
+                    triggerHaptic("light");
+                    onToggleFavoriteTool(tool.id);
+                  }
+                : undefined
+            }
             onPress={() => {
               triggerHaptic("light");
               onNavigate(tool.id);

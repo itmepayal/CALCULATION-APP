@@ -9,7 +9,7 @@ import { Radius, ScreenId, Shadows, Spacing } from "@/constants/calc-theme";
 import { FontFamily } from "@/constants/typography";
 import { useAppTheme } from "@/context/ThemeContext";
 import { evaluateCalculatorPreview } from "@/utils/calculatorPreview";
-import { AngleMode, decimalToFraction, evaluateExpression } from "@/utils/math";
+import { AngleMode, decimalToFraction, evaluateExpression, formatNumber } from "@/utils/math";
 import {
   createStandardState,
   evaluateStandardExpression,
@@ -19,9 +19,18 @@ import {
   standardFraction,
 } from "@/utils/standardCalculator";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Decimal } from "decimal.js";
 import * as Clipboard from "expo-clipboard";
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 
 interface Props {
   mode: "Calculator" | "Scientific";
@@ -48,7 +57,7 @@ const SCIENTIFIC_ROWS_PRIMARY = [
   ["(", ")", "!", "e", "×"],
   ["7", "8", "9", "EE", "−"],
   ["4", "5", "6", "%", "+"],
-  ["1", "2", "3", "±", "C"],
+  ["1", "2", "3", "±", "AC"],
   ["0", ".", "ANS", "="],
 ];
 
@@ -58,11 +67,31 @@ const SCIENTIFIC_ROWS_SECOND = [
   ["(", ")", "!", "π", "×"],
   ["7", "8", "9", "EE", "−"],
   ["4", "5", "6", "%", "+"],
-  ["1", "2", "3", "±", "C"],
+  ["1", "2", "3", "±", "AC"],
   ["0", ".", "ANS", "="],
 ];
 
-const SCIENTIFIC_ROWS_EXTENDED_EXTRA = ["abs", "x²", "1/x", "eˣ", "10ˣ"];
+const SCIENTIFIC_ROWS_COMPACT_PRIMARY = [
+  ["2nd", "sin", "cos", "tan", "π"],
+  ["log", "ln", "√", "^", "÷"],
+  ["7", "8", "9", "(", "×"],
+  ["4", "5", "6", ")", "−"],
+  ["1", "2", "3", "%", "+"],
+  ["0", ".", "AC", "="],
+];
+
+const SCIENTIFIC_ROWS_COMPACT_SECOND = [
+  ["2nd", "asin", "acos", "atan", "e"],
+  ["log", "ln", "∛", "!", "÷"],
+  ["7", "8", "9", "(", "×"],
+  ["4", "5", "6", ")", "−"],
+  ["1", "2", "3", "±", "+"],
+  ["0", ".", "AC", "="],
+];
+
+const SCIENTIFIC_ROWS_EXTENDED_EXTRA_1 = ["sinh", "cosh", "tanh", "mod", "abs"];
+const SCIENTIFIC_ROWS_EXTENDED_EXTRA_2 = ["x²", "1/x", "eˣ", "10ˣ", "C"];
+const SCIENTIFIC_ROWS_EXTENDED_EXTRA_1_SECOND = ["asinh", "acosh", "atanh", "atan2", ","];
 
 const OPS = new Set(["÷", "×", "−", "+", "="]);
 const SCI_FUNCS = new Set([
@@ -72,6 +101,13 @@ const SCI_FUNCS = new Set([
   "asin",
   "acos",
   "atan",
+  "atan2",
+  "sinh",
+  "cosh",
+  "tanh",
+  "asinh",
+  "acosh",
+  "atanh",
   "log",
   "ln",
   "√",
@@ -174,26 +210,32 @@ export function Calculators({
     precision,
     defaultAngleMode,
     sciLayout,
+    memoryValue,
+    setMemoryValue,
     triggerHaptic,
     triggerSound,
   } = useAppTheme();
+  const { width, height } = useWindowDimensions();
+  const isLandscape = width > height;
   const isSci = mode === "Scientific";
-  const [expression, setExpression] = useState(
-    () => initialExpression || (isSci ? "sin(90°)" : "(25 × 4) + 10"),
-  );
-  const [result, setResult] = useState(isSci ? "1" : "110");
-  const [lastAns, setLastAns] = useState(isSci ? "1" : "110");
-  const [angleMode, setAngleMode] = useState<AngleMode>(defaultAngleMode);
+  const [expression, setExpression] = useState(() => initialExpression || "");
+  const [result, setResult] = useState("0");
+  const [lastAns, setLastAns] = useState("0");
+  const [angleOverride, setAngleOverride] = useState<AngleMode | null>(null);
+  const angleMode = angleOverride ?? defaultAngleMode;
   const [isSecond, setIsSecond] = useState(false);
-  const [memoryVal, setMemoryVal] = useState(0);
   const [showFraction, setShowFraction] = useState(false);
-  const [justEvaluated, setJustEvaluated] = useState(!initialExpression);
-  const [standardState, setStandardState] = useState<StandardCalculatorState>(
-    () =>
-      createStandardState(initialExpression || (isSci ? "" : "(25 × 4) + 10")),
-  );
+  const [justEvaluated, setJustEvaluated] = useState(false);
+  const [sciRepeatOp, setSciRepeatOp] = useState<string | null>(null);
+  const [sciRepeatOperand, setSciRepeatOperand] = useState<string | null>(null);
+  const [standardState, setStandardState] = useState<StandardCalculatorState>(() => ({
+    ...createStandardState(initialExpression || ""),
+    memory: memoryValue,
+  }));
   const standardStateRef = useRef(standardState);
   const exprScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+
+  const memoryVal = Number(memoryValue) || 0;
 
   const liveResult = useMemo(() => {
     if (!isSci) return standardDisplay(standardState, precision);
@@ -210,8 +252,8 @@ export function Calculators({
     try {
       return evaluateExpression(expression.trim(), angleMode, precision);
     } catch (error) {
-      if (error instanceof Error && /division by zero/i.test(error.message)) {
-        return "Can't divide by zero";
+      if (error instanceof Error && /divid|division by zero/i.test(error.message)) {
+        return "Cannot divide by zero";
       }
       return "Error";
     }
@@ -237,47 +279,102 @@ export function Calculators({
         : null
     : null;
 
-  const handleMemory = (op: "MC" | "MR" | "M+" | "M-") => {
+  const hasMemory = useMemo(() => {
+    try {
+      return !new Decimal(memoryValue || "0").isZero();
+    } catch {
+      return false;
+    }
+  }, [memoryValue]);
+
+  const handleMemory = (op: "MC" | "MR" | "M+" | "M-" | "MS") => {
+    if ((op === "MC" || op === "MR") && !hasMemory) return;
     triggerSound();
     triggerHaptic("light");
     if (!isSci) {
       const key = op === "M-" ? "M−" : op;
       const outcome = pressStandardKey(
-        standardStateRef.current,
+        { ...standardStateRef.current, memory: memoryValue },
         key,
         precision,
       );
       standardStateRef.current = outcome.state;
       setStandardState(outcome.state);
       setExpression(outcome.state.expression);
+      setMemoryValue(outcome.state.memory);
+      if (op === "MC") AppToast.info("Memory cleared");
+      else if (op === "MS") AppToast.info(`Stored (${outcome.state.memory})`);
+      else if (op === "M+") AppToast.info(`M+ (${outcome.state.memory})`);
+      else if (op === "M-") AppToast.info(`M− (${outcome.state.memory})`);
       return;
     }
-    let cur = Number.isFinite(numericResult) && displayResult !== "" ? numericResult : NaN;
-    if (!Number.isFinite(cur)) {
-      try {
-        cur = Number(evaluateExpression(expression.trim() || result, angleMode, precision));
-      } catch {
-        cur = 0;
-      }
-    }
-    if (!Number.isFinite(cur)) cur = 0;
     if (op === "MC") {
-      setMemoryVal(0);
+      setMemoryValue("0");
       AppToast.info("Memory cleared");
-    } else if (op === "MR") {
-      const memStr = String(Number(memoryVal.toPrecision(10)));
-      if (justEvaluated) {
+      return;
+    }
+    if (op === "MR") {
+      const memStr = formatNumber(new Decimal(memoryValue || "0"), precision);
+      if (justEvaluated || !expression || expression === "0") {
         setExpression(memStr);
         setJustEvaluated(false);
+      } else if (/[+−×÷(^]$/.test(expression)) {
+        setExpression((prev) => `${prev}${memStr.startsWith("-") ? `(${memStr})` : memStr}`);
       } else {
-        setExpression((prev) => prev + memStr);
+        setExpression((prev) => {
+          const updated = prev.replace(/(?:-?\d*\.?\d*|π|e)$/, memStr);
+          return updated === prev ? `${prev}${memStr}` : updated;
+        });
       }
+      return;
+    }
+
+    let currentStr = "";
+    try {
+      if (justEvaluated) {
+        currentStr = result;
+      } else if (expression.trim()) {
+        currentStr = evaluateExpression(expression.trim(), angleMode, precision);
+      } else {
+        currentStr = result;
+      }
+    } catch {
+      triggerHaptic("error");
+      return;
+    }
+    if (
+      !currentStr ||
+      currentStr === "Error" ||
+      currentStr === "Cannot divide by zero"
+    ) {
+      triggerHaptic("error");
+      return;
+    }
+    let curDec: Decimal;
+    let memDec: Decimal;
+    try {
+      curDec = new Decimal(currentStr);
+      memDec = new Decimal(memoryValue || "0");
+    } catch {
+      triggerHaptic("error");
+      return;
+    }
+
+    if (op === "MS") {
+      const stored = curDec.toString();
+      setMemoryValue(stored);
+      setJustEvaluated(true);
+      AppToast.info(`MS (${formatNumber(curDec, precision)})`);
     } else if (op === "M+") {
-      setMemoryVal((m) => m + cur);
-      AppToast.info(`M+ (${Number((memoryVal + cur).toPrecision(8))})`);
+      const nextDec = memDec.plus(curDec);
+      setMemoryValue(nextDec.toString());
+      setJustEvaluated(true);
+      AppToast.info(`M+ (${formatNumber(nextDec, precision)})`);
     } else if (op === "M-") {
-      setMemoryVal((m) => m - cur);
-      AppToast.info(`M− (${Number((memoryVal - cur).toPrecision(8))})`);
+      const nextDec = memDec.minus(curDec);
+      setMemoryValue(nextDec.toString());
+      setJustEvaluated(true);
+      AppToast.info(`M− (${formatNumber(nextDec, precision)})`);
     }
   };
 
@@ -292,17 +389,18 @@ export function Calculators({
 
     if (!isSci) {
       const outcome = pressStandardKey(
-        standardStateRef.current,
+        { ...standardStateRef.current, memory: memoryValue },
         key,
         precision,
       );
       if (outcome.limitReached) triggerHaptic("medium");
+      if (outcome.state.error) triggerHaptic("error");
       standardStateRef.current = outcome.state;
       setStandardState(outcome.state);
       setExpression(outcome.state.expression);
       setResult(standardDisplay(outcome.state, precision));
       setLastAns(outcome.state.lastAnswer);
-      setMemoryVal(Number(outcome.state.memory));
+      setMemoryValue(outcome.state.memory);
       setJustEvaluated(outcome.state.justEvaluated);
       if (outcome.saved)
         onSaveHistory(
@@ -318,10 +416,34 @@ export function Calculators({
       return;
     }
 
-    if (key === "C" || key === "AC") {
+    if (key === "AC") {
       setExpression("");
       setResult("0");
       setJustEvaluated(false);
+      setSciRepeatOp(null);
+      setSciRepeatOperand(null);
+      return;
+    }
+
+    if (key === "C") {
+      if (justEvaluated || !expression) {
+        setExpression("");
+        setResult("0");
+        setJustEvaluated(false);
+        setSciRepeatOp(null);
+        setSciRepeatOperand(null);
+      } else {
+        setExpression((prev) => {
+          const idx = Math.max(
+            prev.lastIndexOf("+"),
+            prev.lastIndexOf("−"),
+            prev.lastIndexOf("×"),
+            prev.lastIndexOf("÷"),
+            prev.lastIndexOf("^"),
+          );
+          return idx >= 0 ? prev.slice(0, idx + 1) : "";
+        });
+      }
       return;
     }
 
@@ -362,10 +484,27 @@ export function Calculators({
 
     if (key === "=") {
       try {
+        if (justEvaluated && sciRepeatOp && sciRepeatOperand !== null) {
+          const repeatedExpr = `${result}${sciRepeatOp}${sciRepeatOperand}`;
+          const evaluated = evaluateExpression(repeatedExpr, angleMode, precision);
+          setExpression(repeatedExpr);
+          setResult(evaluated);
+          setLastAns(evaluated);
+          setJustEvaluated(true);
+          return;
+        }
         const target = expression.trim() || result;
         const evaluated = evaluateExpression(target, angleMode, precision);
         setResult(evaluated);
         setLastAns(evaluated);
+        const tailMatch = target.match(/([+−×÷^])\s*(-?(?:\d+(?:\.\d*)?|\.\d+|π|e))$/);
+        if (tailMatch) {
+          setSciRepeatOp(tailMatch[1]);
+          setSciRepeatOperand(tailMatch[2]);
+        } else {
+          setSciRepeatOp(null);
+          setSciRepeatOperand(null);
+        }
         if (expression.trim()) {
           onSaveHistory(
             expression.trim(),
@@ -375,9 +514,10 @@ export function Calculators({
         }
         setJustEvaluated(true);
       } catch (error) {
+        triggerHaptic("error");
         const message =
-          error instanceof Error && /division by zero/i.test(error.message)
-            ? "Can't divide by zero"
+          error instanceof Error && /divid|division by zero/i.test(error.message)
+            ? "Cannot divide by zero"
             : "Error";
         setResult(message);
         setJustEvaluated(true);
@@ -414,9 +554,11 @@ export function Calculators({
             ? "e^"
             : key === "10ˣ"
               ? "10^"
-              : SCI_FUNCS.has(key)
-                ? `${key}(`
-                : key;
+              : key === "mod"
+                ? " mod "
+                : SCI_FUNCS.has(key)
+                  ? `${key}(`
+                  : key;
 
     if (OPS.has(key) && key !== "=") {
       setJustEvaluated(false);
@@ -447,8 +589,8 @@ export function Calculators({
 
     if (justEvaluated) {
       setJustEvaluated(false);
-      if (["÷", "×", "−", "+", "^", "%", "!", "EE"].includes(key)) {
-        setExpression(`${result === "Error" ? "0" : result}${appendToken}`);
+      if (["÷", "×", "−", "+", "^", "%", "!", "EE", "mod"].includes(key)) {
+        setExpression(`${result === "Error" || result === "Cannot divide by zero" ? "0" : result}${appendToken}`);
       } else {
         setExpression(appendToken);
       }
@@ -465,7 +607,7 @@ export function Calculators({
     if (
       !displayResult ||
       displayResult === "Error" ||
-      displayResult === "Can't divide by zero"
+      displayResult === "Cannot divide by zero"
     )
       return;
     await Clipboard.setStringAsync(fractionText ?? displayResult);
@@ -473,10 +615,23 @@ export function Calculators({
     AppToast.info("Result copied");
   };
 
-  const baseSciRows = isSecond ? SCIENTIFIC_ROWS_SECOND : SCIENTIFIC_ROWS_PRIMARY;
+  const baseSciRows =
+    sciLayout === "compact"
+      ? isSecond
+        ? SCIENTIFIC_ROWS_COMPACT_SECOND
+        : SCIENTIFIC_ROWS_COMPACT_PRIMARY
+      : isSecond
+        ? SCIENTIFIC_ROWS_SECOND
+        : SCIENTIFIC_ROWS_PRIMARY;
   const rows = isSci
     ? sciLayout === "extended"
-      ? [SCIENTIFIC_ROWS_EXTENDED_EXTRA, ...baseSciRows]
+      ? [
+          isSecond
+            ? SCIENTIFIC_ROWS_EXTENDED_EXTRA_1_SECOND
+            : SCIENTIFIC_ROWS_EXTENDED_EXTRA_1,
+          SCIENTIFIC_ROWS_EXTENDED_EXTRA_2,
+          ...baseSciRows,
+        ]
       : baseSciRows
     : STANDARD_ROWS;
 
@@ -494,7 +649,7 @@ export function Calculators({
           onBack={() => onNavigate("Home")}
           rightSlot={
             <View style={styles.topRightActions}>
-              {memoryVal !== 0 && memoryEnabled ? (
+              {memoryVal !== 0 ? (
                 <View
                   style={[
                     styles.memBadge,
@@ -562,7 +717,7 @@ export function Calculators({
             />
           </AnimatedPressable>
           <View style={styles.topRightActions}>
-            {Number(standardState.memory) !== 0 && memoryEnabled ? (
+            {Number(memoryValue) !== 0 ? (
               <View
                 style={[
                   styles.memBadge,
@@ -573,7 +728,7 @@ export function Calculators({
                 ]}
               >
                 <Text style={[styles.memBadgeText, { color: accent }]}>
-                  M: {standardState.memory}
+                  M: {memoryValue}
                 </Text>
               </View>
             ) : null}
@@ -641,9 +796,10 @@ export function Calculators({
               <AnimatedPressable
                 onPress={() => {
                   triggerHaptic("light");
-                  setAngleMode((m) =>
-                    m === "DEG" ? "RAD" : m === "RAD" ? "GRAD" : "DEG",
-                  );
+                  setAngleOverride((prev) => {
+                    const current = prev ?? defaultAngleMode;
+                    return current === "DEG" ? "RAD" : current === "RAD" ? "GRAD" : "DEG";
+                  });
                 }}
                 pressedScale={MOTION.pillPressScale}
                 style={[
@@ -721,12 +877,13 @@ export function Calculators({
 
         <AnimatedPressable
           onPress={handleCopyResult}
+          onLongPress={handleCopyResult}
           pressedScale={0.985}
           accessibilityLabel="Copy result"
         >
           <AnimatedNumber
             value={fractionText ?? displayResult}
-            animateKey={`${justEvaluated}-${Boolean(fractionText)}-${displayResult === "Error"}`}
+            animateKey={`${justEvaluated}-${Boolean(fractionText)}-${displayResult === "Error" || displayResult === "Cannot divide by zero"}`}
             fromScale={0.955}
             style={[
               styles.resultText,
@@ -734,10 +891,10 @@ export function Calculators({
               {
                 color:
                   displayResult === "Error" ||
-                  displayResult === "Can't divide by zero"
+                  displayResult === "Cannot divide by zero"
                     ? theme.danger
                     : theme.text,
-                fontSize: Math.round((isSci ? 38 : 50) * fontScale),
+                fontSize: Math.round((isSci ? (isLandscape ? 28 : 38) : (isLandscape ? 36 : 50)) * fontScale),
               },
             ]}
             numberOfLines={1}
@@ -749,28 +906,34 @@ export function Calculators({
       {/* Memory Bar */}
       {memoryEnabled && (
         <View style={styles.memoryRow}>
-          {(["MC", "MR", "M+", "M−"] as const).map((op) => (
-            <AnimatedPressable
-              key={op}
-              onPress={() =>
-                handleMemory(op === "M−" ? "M-" : (op as "MC" | "MR" | "M+"))
-              }
-              pressedScale={MOTION.pillPressScale}
-              style={[
-                styles.memoryBtn,
-                {
-                  backgroundColor: theme.card,
-                  borderColor: theme.border,
-                },
-              ]}
-            >
-              <Text
-                style={[styles.memoryBtnText, { color: theme.textSecondary }]}
+          {(["MC", "MR", "M+", "M−", "MS"] as const).map((op) => {
+            const isDisabled = (op === "MC" || op === "MR") && !hasMemory;
+            return (
+              <AnimatedPressable
+                key={op}
+                disabled={isDisabled}
+                onPress={() =>
+                  handleMemory(op === "M−" ? "M-" : (op as "MC" | "MR" | "M+" | "MS"))
+                }
+                pressedScale={MOTION.pillPressScale}
+                accessibilityState={{ disabled: isDisabled }}
+                style={[
+                  styles.memoryBtn,
+                  {
+                    backgroundColor: theme.card,
+                    borderColor: theme.border,
+                    opacity: isDisabled ? 0.42 : 1,
+                  },
+                ]}
               >
-                {op}
-              </Text>
-            </AnimatedPressable>
-          ))}
+                <Text
+                  style={[styles.memoryBtnText, { color: theme.textSecondary }]}
+                >
+                  {op}
+                </Text>
+              </AnimatedPressable>
+            );
+          })}
         </View>
       )}
 
@@ -802,8 +965,9 @@ export function Calculators({
             style={[
               styles.keyRow,
               isSci && styles.keyRowSci,
-              isSci && sciLayout === "compact" && { maxHeight: 44, gap: 6 },
-              isSci && sciLayout === "extended" && { maxHeight: 42, gap: 6 },
+              isSci && sciLayout === "compact" && { maxHeight: isLandscape ? 34 : 50, gap: 6 },
+              isSci && sciLayout === "extended" && { maxHeight: isLandscape ? 28 : 38, gap: 5 },
+              isLandscape && !isSci && { maxHeight: 44 },
             ]}
           >
             {row.map((key) => {

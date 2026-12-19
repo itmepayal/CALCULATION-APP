@@ -27,8 +27,8 @@ export function evaluateCalculatorPreview(
   try {
     return evaluateExpression(completedExpression, angleMode, precision);
   } catch (error) {
-    if (error instanceof Error && /division by zero/i.test(error.message)) {
-      return "Can't divide by zero";
+    if (error instanceof Error && /divid|division by zero/i.test(error.message)) {
+      return "Cannot divide by zero";
     }
     return "Error";
   }

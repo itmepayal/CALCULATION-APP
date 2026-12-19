@@ -38,6 +38,7 @@ import {
   validateBmiInputs,
 } from "@/utils/featureCalculations";
 import { calculateEMI } from "@/utils/finance";
+import { formatToolNumber } from "@/utils/precision";
 import {
   convertUnitDecimal,
   EXTENDED_UNITS,
@@ -47,6 +48,7 @@ import {
   validateUnitInput,
 } from "@/utils/specialized";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { UNIT_PREFS_KEY } from "@/utils/appDataManager";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
@@ -80,7 +82,7 @@ interface ToolScreenProps {
 /*                               UNIT CONVERTER                               */
 /* -------------------------------------------------------------------------- */
 const UNIT_CATEGORIES = Object.keys(EXTENDED_UNITS) as UnitCategory[];
-const UNIT_PREFS_KEY = "@calcpro/unit_converter_v2";
+// Uses shared UNIT_PREFS_KEY from appDataManager
 type UnitPair = { category: UnitCategory; from: string; to: string };
 type RecentConversion = UnitPair & { value: string };
 type UnitPrefs = {
@@ -1033,7 +1035,7 @@ export function LoanCalculatorScreen({
   isFavorite = false,
   onToggleFavorite,
 }: ToolScreenProps & { isFavorite?: boolean; onToggleFavorite?: () => void }) {
-  const { accent, theme } = useAppTheme();
+  const { accent, theme, precision } = useAppTheme();
   const [amount, setAmount] = useState("500000");
   const [rate, setRate] = useState("8.5");
   const [tenure, setTenure] = useState("5");
@@ -1121,8 +1123,10 @@ export function LoanCalculatorScreen({
         )
       : 0;
 
-  const fmtINR = (n: number) =>
-    `₹ ${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const fmtINR = (n: number) => {
+    const digits = precision === "auto" ? 2 : precision;
+    return `₹ ${n.toLocaleString("en-IN", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+  };
   const toggleTenureUnit = (next: "Years" | "Months") => {
     if (next === tenureUnit) return;
     const currentTenure = Number(tenure);
@@ -1152,7 +1156,7 @@ export function LoanCalculatorScreen({
       return;
     }
     try {
-      await Clipboard.setStringAsync(emi.toFixed(2));
+      await Clipboard.setStringAsync(formatToolNumber(emi, precision, 2));
       AppToast.success("Monthly EMI copied");
     } catch {
       AppToast.error("Unable to copy the EMI right now.");
@@ -1848,7 +1852,7 @@ export function PercentageTipScreen({
   initialTab = "Percentage",
   onNavigate,
 }: ToolScreenProps & { initialTab?: "Percentage" | "Tip" }) {
-  const { accent, accentText, theme } = useAppTheme();
+  const { accent, accentText, theme, precision } = useAppTheme();
   const [tab, setTab] = useState<"Percentage" | "Tip">(initialTab);
 
   const [calcMode, setCalcMode] = useState<PercentageMode>("of");
@@ -2012,7 +2016,7 @@ export function PercentageTipScreen({
             value={
               pctResult.value === null
                 ? "—"
-                : `${calcMode === "change" && pctResult.value > 0 ? "+" : ""}${Number(pctResult.value.toFixed(4))}${calcMode === "whatPercent" || calcMode === "change" ? "%" : ""}`
+                : `${calcMode === "change" && pctResult.value > 0 ? "+" : ""}${formatToolNumber(pctResult.value, precision, 4)}${calcMode === "whatPercent" || calcMode === "change" ? "%" : ""}`
             }
           />
         </>
@@ -2080,7 +2084,7 @@ export function PercentageTipScreen({
             label="Per Person"
             value={
               tipResult.data
-                ? `₹ ${tipResult.data.totalPerPerson.toFixed(2)}`
+                ? `₹ ${formatToolNumber(tipResult.data.totalPerPerson, precision, 2)}`
                 : "—"
             }
             metrics={
@@ -2088,15 +2092,15 @@ export function PercentageTipScreen({
                 ? [
                     {
                       label: "Tip / Person",
-                      value: `₹ ${tipResult.data.tipPerPerson.toFixed(2)}`,
+                      value: `₹ ${formatToolNumber(tipResult.data.tipPerPerson, precision, 2)}`,
                     },
                     {
                       label: "Total Tip",
-                      value: `₹ ${tipResult.data.tipAmount.toFixed(2)}`,
+                      value: `₹ ${formatToolNumber(tipResult.data.tipAmount, precision, 2)}`,
                     },
                     {
                       label: "Total Bill",
-                      value: `₹ ${tipResult.data.totalBill.toFixed(2)}`,
+                      value: `₹ ${formatToolNumber(tipResult.data.totalBill, precision, 2)}`,
                     },
                   ]
                 : [
@@ -2119,7 +2123,7 @@ export function PercentageTipScreen({
 export { CurrencyConverterScreen } from "./CurrencyConverterScreen";
 
 export function BMICalculatorScreen({ onNavigate }: ToolScreenProps) {
-  const { accentText, theme } = useAppTheme();
+  const { accentText, theme, precision } = useAppTheme();
   const [height, setHeight] = useState("170");
   const [weight, setWeight] = useState("65");
   const [inches, setInches] = useState("0");
@@ -2345,16 +2349,16 @@ export function BMICalculatorScreen({ onNavigate }: ToolScreenProps) {
         {bmiResult.result ? (
           <ThemedResultCard
             label={`${bmiResult.result.category} (Adult)`}
-            value={bmiResult.result.value.toFixed(2)}
-            subtitle={`Adult reference weight: ${(18.5 * bmiResult.result.meters ** 2).toFixed(1)} to <${(25 * bmiResult.result.meters ** 2).toFixed(1)} kg. BMI is a screening measure, not a body-fat measurement.`}
+            value={formatToolNumber(bmiResult.result.value, precision, 2)}
+            subtitle={`Adult reference weight: ${formatToolNumber(18.5 * bmiResult.result.meters ** 2, precision, 1)} to <${formatToolNumber(25 * bmiResult.result.meters ** 2, precision, 1)} kg. BMI is a screening measure, not a body-fat measurement.`}
             metrics={[
               {
                 label: "Weight",
-                value: `${bmiResult.result.kilograms.toFixed(1)} kg`,
+                value: `${formatToolNumber(bmiResult.result.kilograms, precision, 1)} kg`,
               },
               {
                 label: "Height",
-                value: `${bmiResult.result.meters.toFixed(2)} m`,
+                value: `${formatToolNumber(bmiResult.result.meters, precision, 2)} m`,
               },
             ]}
           />

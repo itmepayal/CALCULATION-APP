@@ -14,6 +14,7 @@ import {
   sampleGraphCurve,
   validateGraphExpression,
 } from "@/utils/math";
+import { GRAPH_HISTORY_KEY } from "@/utils/appDataManager";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -39,7 +40,7 @@ interface GraphFn {
   visible: boolean;
 }
 
-const GRAPH_HISTORY_KEY = "@calcpro/graph_history_v1";
+// Uses shared GRAPH_HISTORY_KEY from appDataManager
 
 export function GraphCalculator({ onNavigate }: Props) {
   const { accent, theme } = useAppTheme();

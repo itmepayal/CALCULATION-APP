@@ -127,9 +127,10 @@ export interface AlertOptions {
   title: string;
   message: string;
   confirmText?: string;
+  loadingText?: string;
   cancelText?: string;
   destructive?: boolean;
-  onConfirm?: () => void;
+  onConfirm?: () => void | boolean | string | Promise<void | boolean | string>;
   onCancel?: () => void;
 }
 
@@ -208,6 +209,7 @@ export function ThemedModal({
 }) {
   const { theme } = useAppTheme();
   const { motionEnabled } = useMotionPreferences();
+  const insets = useSafeAreaInsets();
 
   return (
     <Modal
@@ -218,7 +220,14 @@ export function ThemedModal({
       onRequestClose={onClose}
     >
       <Pressable
-        style={[styles.centerBackdrop, { backgroundColor: theme.overlay }]}
+        style={[
+          styles.centerBackdrop,
+          {
+            backgroundColor: theme.overlay,
+            paddingTop: Math.max(Spacing.lg, insets.top),
+            paddingBottom: Math.max(Spacing.lg, insets.bottom),
+          },
+        ]}
         onPress={onClose}
       >
         <Animated.View
@@ -359,10 +368,16 @@ export function FeedbackHost() {
   const { motionEnabled } = useMotionPreferences();
   const insets = useSafeAreaInsets();
   const [alertState, setAlertState] = useState<AlertOptions | null>(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
   const [toastState, setToastState] = useState<ToastOptions | null>(null);
 
   useEffect(() => {
-    alertListener = setAlertState;
+    alertListener = (opts) => {
+      setConfirmError(null);
+      setConfirmLoading(false);
+      setAlertState(opts);
+    };
     toastListener = setToastState;
     return () => {
       alertListener = null;
@@ -408,6 +423,10 @@ export function FeedbackHost() {
   };
 
   const alertMeta = getAlertMeta(alertState?.type);
+  const alertIconColor =
+    alertState?.destructive && alertState?.type === "warning"
+      ? theme.error
+      : alertMeta.color;
   const toastMeta = getToastMeta(toastState?.type);
 
   return (
@@ -416,6 +435,8 @@ export function FeedbackHost() {
       <ThemedModal
         visible={alertState !== null}
         onClose={() => {
+          if (confirmLoading) return;
+          setConfirmError(null);
           alertState?.onCancel?.();
           setAlertState(null);
         }}
@@ -435,7 +456,7 @@ export function FeedbackHost() {
                 { backgroundColor: theme.cardSecondary, borderColor: theme.border },
               ]}
             >
-              <Ionicons name={alertMeta.icon} size={28} color={alertMeta.color} />
+              <Ionicons name={alertMeta.icon} size={28} color={alertIconColor} />
             </View>
 
             <Text style={[styles.alertTitle, { color: theme.textPrimary }]}>
@@ -445,10 +466,49 @@ export function FeedbackHost() {
               {alertState.message}
             </Text>
 
+            {confirmLoading ? (
+              <View
+                style={[
+                  styles.alertStatusBox,
+                  {
+                    backgroundColor: theme.cardSecondary,
+                    borderColor: theme.border,
+                  },
+                ]}
+              >
+                <ActivityIndicator size="small" color={accent} />
+                <Text
+                  style={[styles.alertStatusText, { color: theme.textPrimary }]}
+                >
+                  {alertState.loadingText ?? "Clearing all data..."}
+                </Text>
+              </View>
+            ) : confirmError ? (
+              <View
+                style={[
+                  styles.alertStatusBox,
+                  {
+                    backgroundColor: theme.cardSecondary,
+                    borderColor: theme.error,
+                  },
+                ]}
+              >
+                <Ionicons name="alert-circle" size={16} color={theme.error} />
+                <Text
+                  style={[styles.alertStatusText, { color: theme.error }]}
+                >
+                  {confirmError}
+                </Text>
+              </View>
+            ) : null}
+
             <View style={styles.alertActions}>
               {alertState.cancelText ? (
                 <AnimatedPressable
+                  disabled={confirmLoading}
                   onPress={() => {
+                    if (confirmLoading) return;
+                    setConfirmError(null);
                     alertState.onCancel?.();
                     setAlertState(null);
                   }}
@@ -457,11 +517,13 @@ export function FeedbackHost() {
                     {
                       backgroundColor: theme.buttonSecondary,
                       borderColor: theme.border,
+                      opacity: confirmLoading ? 0.5 : 1,
                     },
                   ]}
                 >
                   <Text
                     style={[styles.alertBtnText, { color: theme.textPrimary }]}
+                    numberOfLines={2}
                   >
                     {alertState.cancelText}
                   </Text>
@@ -469,10 +531,40 @@ export function FeedbackHost() {
               ) : null}
 
               <AnimatedPressable
-                onPress={() => {
+                disabled={confirmLoading}
+                onPress={async () => {
+                  if (confirmLoading) return;
                   const cb = alertState.onConfirm;
-                  setAlertState(null);
-                  cb?.();
+                  if (!cb) {
+                    setAlertState(null);
+                    return;
+                  }
+                  setConfirmError(null);
+                  const maybePromise = cb();
+                  if (
+                    maybePromise &&
+                    typeof (maybePromise as Promise<unknown>).then === "function"
+                  ) {
+                    setConfirmLoading(true);
+                    try {
+                      const outcome = await maybePromise;
+                      if (typeof outcome === "string") {
+                        setConfirmError(outcome);
+                      } else if (outcome !== false) {
+                        setAlertState(null);
+                      }
+                    } catch (err) {
+                      setConfirmError(
+                        err instanceof Error && err.message
+                          ? err.message
+                          : "Operation failed. Please try again.",
+                      );
+                    } finally {
+                      setConfirmLoading(false);
+                    }
+                  } else {
+                    setAlertState(null);
+                  }
                 }}
                 style={[
                   styles.alertBtn,
@@ -481,6 +573,7 @@ export function FeedbackHost() {
                       ? theme.error
                       : accent,
                     borderColor: alertState.destructive ? theme.error : accent,
+                    opacity: confirmLoading ? 0.55 : 1,
                   },
                 ]}
               >
@@ -493,6 +586,7 @@ export function FeedbackHost() {
                         : accentText,
                     },
                   ]}
+                  numberOfLines={2}
                 >
                   {alertState.confirmText ?? "OK"}
                 </Text>
@@ -659,6 +753,25 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.regular,
     fontSize: 14,
     lineHeight: 20,
+    textAlign: "center",
+  },
+  alertStatusBox: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: Radius.md,
+    borderWidth: BorderWidth.hairline,
+    marginTop: 4,
+  },
+  alertStatusText: {
+    flexShrink: 1,
+    fontFamily: FontFamily.medium,
+    fontSize: 13,
+    lineHeight: 18,
     textAlign: "center",
   },
   alertActions: {
