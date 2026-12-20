@@ -4,8 +4,6 @@
 **Effective date:** December 20, 2026  
 **Last updated:** December 20, 2026
 
-> **Before publication:** The developer has asked to keep the current contact and website placeholders for now. Replace `your.email@example.com` and `https://YOUR-USERNAME.github.io/calculation-privacy/` with verified, working details before publishing this policy or releasing the app.
-
 ## 1. Introduction
 
 This Privacy Policy explains how the Calculation mobile application (the “App”) handles information. The App provides general, scientific, and specialist calculators, including an optional currency converter. It does not require an account and the project does not configure an App-operated user-data backend.
@@ -58,13 +56,13 @@ The App stores its records in Android app storage and uses HTTPS endpoints for c
 
 ## 10. Children’s privacy
 
-The App is a general-purpose calculator and is not described in this project as directed to children. The App does not require an account and the inspected code contains no App-operated personal-data collection backend. This statement is not a child-safety certification or a determination of the audience settings required by an app store. Parents or guardians with a privacy question can contact the developer using the details below once the placeholder has been replaced.
+The App is a general-purpose calculator and is not described in this project as directed to children. The App does not require an account and the inspected code contains no App-operated personal-data collection backend. This statement is not a child-safety certification or a determination of the audience settings required by an app store. Parents or guardians with a privacy question can contact the developer using the details below.
 
 ## 11. Your choices and requests
 
 You can use the App without creating an account. You can review and clear calculation history, and use Clear All App Data to remove App-owned local records. The App does not provide an account portal or a server-side personal-data access/correction process because no account or App-operated user database is configured.
 
-For questions or requests about this policy, contact the developer using the verified contact details published with the App. The current email below is a placeholder and is not a verified contact.
+For questions or requests about this policy, contact the developer using the email address below.
 
 ## 12. Changes to this Policy
 
@@ -72,7 +70,6 @@ This Policy may be updated when the App or its data practices change. The curren
 
 ## 13. Contact
 
-Developer/publisher identity and contact details have not been verified in the project. Replace these placeholders before publication:
+For questions about this policy, contact the developer at [itmepayalyadav@gmail.com](mailto:itmepayalyadav@gmail.com).
 
-- **Email:** `your.email@example.com`
-- **Public policy URL:** `https://YOUR-USERNAME.github.io/calculation-privacy/`
+- **Official Privacy Policy URL:** [https://github.com/itmepayal/CALCULATION-APP/blob/main/PRIVACY_POLICY.md](https://github.com/itmepayal/CALCULATION-APP/blob/main/PRIVACY_POLICY.md)

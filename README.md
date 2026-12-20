@@ -211,9 +211,7 @@ Production build and store release require valid signing credentials and the rel
 
 ## Privacy
 
-Calculation stores history and preferences locally with AsyncStorage. The currency converter requests rate and currency metadata from Frankfurter; no account, ads, or analytics SDK is configured in the inspected project. Read the complete [Privacy Policy](PRIVACY_POLICY.md) or open the standalone [privacy-policy.html](privacy-policy.html).
-
-The HTML page is prepared for root-directory GitHub Pages hosting, but its public URL and the repository’s Pages setting have not been verified. The policy still contains the requested support-email and policy-URL placeholders.
+Calculation stores history and preferences locally with AsyncStorage. The currency converter requests rate and currency metadata from Frankfurter; no account, ads, or analytics SDK is configured in the inspected project. Read the [official Privacy Policy](https://github.com/itmepayal/CALCULATION-APP/blob/main/PRIVACY_POLICY.md) or view the local [HTML policy page](privacy-policy.html). For privacy questions, contact [itmepayalyadav@gmail.com](mailto:itmepayalyadav@gmail.com).
 
 ## Contributing
 
@@ -227,5 +225,5 @@ No `LICENSE` file is present in this repository. No open-source license is curre
 
 - [Repository](https://github.com/itmepayal/CALCULATION-APP)
 - [Issues and bug reports](https://github.com/itmepayal/CALCULATION-APP/issues)
-- [Privacy policy source](PRIVACY_POLICY.md)
+- [Official Privacy Policy](https://github.com/itmepayal/CALCULATION-APP/blob/main/PRIVACY_POLICY.md)
 - [Privacy policy webpage source](privacy-policy.html)

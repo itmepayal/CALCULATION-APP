@@ -907,18 +907,34 @@ export function PrivacyPolicyScreen({
                 {section.body}
               </Text>
               {section.title === "8. Contact" && (
-                <Pressable
-                  accessibilityRole="link"
-                  onPress={() => {
-                    void Linking.openURL(`mailto:${SUPPORT_EMAIL}`).catch(() => {
-                      AppToast.error("Could not open your email app.");
-                    });
-                  }}
-                >
-                  <Text style={[styles.policyBody, { color: accent }]}>
-                    {SUPPORT_EMAIL}
-                  </Text>
-                </Pressable>
+                <>
+                  <Pressable
+                    accessibilityRole="link"
+                    accessibilityLabel={`Email ${SUPPORT_EMAIL}`}
+                    onPress={() => {
+                      void Linking.openURL(`mailto:${SUPPORT_EMAIL}`).catch(() => {
+                        AppToast.error("Could not open your email app.");
+                      });
+                    }}
+                  >
+                    <Text style={[styles.policyBody, { color: accent }]}>
+                      {SUPPORT_EMAIL}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="link"
+                    accessibilityLabel="View official Privacy Policy online"
+                    onPress={() => {
+                      void Linking.openURL(PRIVACY_POLICY_URL).catch(() => {
+                        AppToast.error("Could not open the Privacy Policy.");
+                      });
+                    }}
+                  >
+                    <Text style={[styles.policyBody, { color: accent }]}>
+                      View official Privacy Policy online
+                    </Text>
+                  </Pressable>
+                </>
               )}
             </View>
           ))}

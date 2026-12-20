@@ -36,7 +36,7 @@ export function resolveBuildNumber(
 export function isValidExternalHttpUrl(url: string | null | undefined): boolean {
   if (!url) return false;
   const trimmed = url.trim();
-  if (!trimmed || trimmed.includes("YOUR-USERNAME")) return false;
+  if (!trimmed || /(?:YOUR[-_][A-Z_]+|example\.com)/i.test(trimmed)) return false;
   return /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(trimmed);
 }
 

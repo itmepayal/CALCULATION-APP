@@ -22,6 +22,7 @@ import {
   ThemeSurfaceMode,
 } from "@/constants/calc-theme";
 import { FontFamily } from "@/constants/typography";
+import { isValidExternalHttpUrl } from "@/utils/appInfoHelpers";
 import { SciLayoutMode, useAppTheme } from "@/context/ThemeContext";
 import { AngleMode, formatNumber, PrecisionMode } from "@/utils/math";
 import { Decimal } from "decimal.js";
@@ -709,7 +710,7 @@ export function SettingsScreen({
   ];
 
   const openPrivacyPolicy = async () => {
-    if (PRIVACY_POLICY_URL.includes("YOUR-USERNAME")) {
+    if (!isValidExternalHttpUrl(PRIVACY_POLICY_URL)) {
       onNavigate("PrivacyPolicy");
       return;
     }
