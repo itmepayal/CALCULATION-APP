@@ -792,23 +792,23 @@ export function RateUsScreen({
 const PRIVACY_SECTIONS: { title: string; body: string }[] = [
   {
     title: "1. Overview",
-    body: `${APP_NAME} does not require an account and does not collect personal information. The app contains no advertisements, analytics, or tracking.`,
+    body: `${APP_NAME} does not require an account. The app contains no advertising or analytics SDK. Its currency converter contacts the Frankfurter API for exchange-rate data; this network request may be visible to the service and infrastructure that carry it.`,
   },
   {
     title: "2. Data stored on your device",
-    body: `${APP_NAME} stores calculation history, favorite tools, graph history, unit-converter preferences, currency history and preferences, cached exchange rates, and app settings locally on your device using AsyncStorage. This app data is not sent to our servers or shared with anyone.`,
+    body: `${APP_NAME} stores calculation history, favorite tools, graph history, unit-converter preferences, currency history and preferences, cached exchange rates, and app settings locally on your device using AsyncStorage. The app has no configured backend; currency requests are sent to Frankfurter as described below.`,
   },
   {
     title: "3. Network usage",
-    body: "The currency converter requests exchange rates and currency names from the public Frankfurter API. It sends only the request details needed to fetch rates; it does not intentionally send personal data, account details, or device identifiers. Like any internet request, the API provider may receive your device's IP address. Cached exchange rates are used when you are offline. Feedback submission is not enabled in this build because no feedback destination is configured.",
+    body: "The currency converter requests exchange rates and currency names from the public Frankfurter API. The app request does not include the amount being converted, account details, or a device identifier. Frankfurter currently says it does not collect or log personal data, IP addresses, or request URLs, and describes aggregate traffic statistics; check its current privacy information for details. Cached exchange rates are used when you are offline. Feedback submission is not enabled in this build because no feedback destination is configured.",
   },
   {
     title: "4. Permissions",
-    body: "The app does not request sensitive permissions such as location, camera, microphone, contacts, or photos. It can use haptic feedback, which may cause your device to vibrate when enabled.",
+    body: "The app configuration requests audio settings access and haptic feedback can vibrate your device. The generated Android manifest also contains network access and dependency-added storage and overlay entries; the production release manifest must be checked to confirm which permissions remain. The app does not request location, camera, microphone, contacts, or photo access in the inspected configuration.",
   },
   {
     title: "5. Data deletion",
-    body: "You can delete saved calculation history by clearing history in the History tab, or remove all app data by uninstalling the app.",
+    body: "You can clear calculation history from the History tab. Use Clear All App Data in Settings to remove saved calculations, favorites, tool data, cached rates, and app preferences from this device.",
   },
   {
     title: "6. Children",

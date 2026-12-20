@@ -59,6 +59,9 @@ export function calculateEMI(
   }
 
   const totalPayment = principal + totalInterest;
+  if (!Number.isFinite(totalPayment)) {
+    throw new Error("These loan values exceed the calculator's numeric range.");
+  }
   return {
     monthlyEmi,
     totalInterest,

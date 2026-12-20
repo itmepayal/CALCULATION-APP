@@ -8,7 +8,7 @@ export type StandardOperator = "+" | "−" | "×" | "÷";
 export interface StandardCalculatorState {
   expression: string;
   exactResult: string;
-  lastAnswer: string;
+  lastAnswer: string | null;
   memory: string;
   justEvaluated: boolean;
   error: "" | "Error" | "Cannot divide by zero";
@@ -21,6 +21,7 @@ export interface KeyResult {
   state: StandardCalculatorState;
   saved?: { expression: string; result: string };
   limitReached?: boolean;
+  answerUnavailable?: boolean;
 }
 
 const TRAILING_OPERATOR_RE = /[+\-−×÷]$/;
@@ -97,7 +98,8 @@ export function createStandardState(expression = ""): StandardCalculatorState {
   return {
     expression,
     exactResult,
-    lastAnswer: exactResult,
+    // Restoring or entering an expression is not a successful calculation.
+    lastAnswer: null,
     memory: "0",
     justEvaluated,
     error: "",
@@ -105,6 +107,23 @@ export function createStandardState(expression = ""): StandardCalculatorState {
     repeatOperand: null,
     historySaved: false,
   };
+}
+
+/** Inserts a saved numeric answer as a complete operand, never into a number. */
+export function insertAnswerOperand(
+  expression: string,
+  answer: string,
+  replaceExpression = false,
+): string {
+  const source = replaceExpression ? "" : expression;
+  const trimmed = source.trimEnd();
+  const operand = answer.startsWith("-") ? `(${answer})` : answer;
+  if (!trimmed) return operand;
+  if (trimmed === "-") return `${trimmed}${answer.startsWith("-") ? `(${answer})` : answer}`;
+  if (/[+−×÷^(]$/.test(trimmed) || /(?:mod)\s*$/i.test(trimmed)) {
+    return `${trimmed}${operand}`;
+  }
+  return `${trimmed}+${operand}`;
 }
 
 export function standardDisplay(state: StandardCalculatorState, precision: PrecisionMode): string {
@@ -196,7 +215,27 @@ export function pressStandardKey(
   if (state.expression.length >= 256 && (/^\d$/.test(key) || [".", "%", "+", "−", "×", "÷"].includes(key))) {
     return { state: next, limitReached: true };
   }
-  if (key === "AC") return { state: { ...createStandardState(), memory: state.memory } };
+  if (key === "AC") return {
+    state: {
+      ...createStandardState(),
+      lastAnswer: state.lastAnswer,
+      memory: state.memory,
+    },
+  };
+  if (key === "ANS") {
+    if (state.lastAnswer === null) return { state: next, answerUnavailable: true };
+    next.expression = insertAnswerOperand(
+      next.expression,
+      state.lastAnswer,
+      next.justEvaluated,
+    );
+    next.justEvaluated = false;
+    next.error = "";
+    next.repeatOperator = null;
+    next.repeatOperand = null;
+    next.historySaved = false;
+    return { state: next };
+  }
   if (key === "MC") return { state: { ...next, memory: "0" } };
   if (next.error) {
     if (/^\d$/.test(key)) return { state: { ...createStandardState(key), memory: next.memory } };

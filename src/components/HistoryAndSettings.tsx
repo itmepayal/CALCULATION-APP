@@ -664,8 +664,10 @@ function SettingsRow({
 
 export function SettingsScreen({
   onNavigate,
+  onClearAllData,
 }: {
   onNavigate: (s: ScreenId) => void;
+  onClearAllData: () => void;
 }) {
   const {
     accent,
@@ -930,6 +932,25 @@ export function SettingsScreen({
             }
           />
         ))}
+      </View>
+
+      <Text style={[styles.groupTitle, { color: theme.textMuted }]}>DATA</Text>
+      <View
+        style={[
+          styles.groupCard,
+          { backgroundColor: theme.card, borderColor: theme.border },
+          !theme.isDark && Shadows.card,
+        ]}
+      >
+        <SettingsRow
+          icon="trash-outline"
+          label="Clear All App Data"
+          isLast
+          onPress={onClearAllData}
+          trailing={
+            <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
+          }
+        />
       </View>
 
       {/* Settings Picker Bottom Sheet */}

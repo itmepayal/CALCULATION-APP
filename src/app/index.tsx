@@ -48,6 +48,7 @@ import {
 import { FontFamily } from "@/constants/typography";
 import { useAppTheme } from "@/context/ThemeContext";
 import {
+  clearAllAppData,
   FAVORITE_TOOLS_KEY,
   HISTORY_STORAGE_KEY,
 } from "@/utils/appDataManager";
@@ -140,6 +141,7 @@ export default function CalcProApp() {
     accentConfig,
     theme,
     triggerHaptic,
+    resetPreferences,
   } = useAppTheme();
   const gradients = getThemeGradients(theme, accentConfig);
   const [showSplash, setShowSplash] = useState(true);
@@ -150,6 +152,7 @@ export default function CalcProApp() {
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [favoriteTools, setFavoriteTools] = useState<ScreenId[]>([]);
   const [seedExpr, setSeedExpr] = useState("");
+  const dataResetVersion = useRef(0);
 
   const navigateTo = useCallback((next: ScreenId) => {
     setScreen((prev) => {
@@ -200,8 +203,10 @@ export default function CalcProApp() {
   }, [goBack, screen]);
 
   useEffect(() => {
+    const version = dataResetVersion.current;
     AsyncStorage.getItem(HISTORY_STORAGE_KEY)
       .then((raw) => {
+        if (version !== dataResetVersion.current) return;
         if (!raw) return;
         const parsed = JSON.parse(raw) as HistoryItem[];
         if (Array.isArray(parsed)) setHistory(parsed);
@@ -210,8 +215,10 @@ export default function CalcProApp() {
   }, []);
 
   useEffect(() => {
+    const version = dataResetVersion.current;
     AsyncStorage.getItem(FAVORITE_TOOLS_KEY)
       .then((raw) => {
+        if (version !== dataResetVersion.current) return;
         if (!raw) return;
         const parsed = JSON.parse(raw) as ScreenId[];
         if (Array.isArray(parsed)) setFavoriteTools(parsed);
@@ -310,6 +317,33 @@ export default function CalcProApp() {
       },
     });
   }, [updateHistory]);
+
+  const clearAllData = useCallback(() => {
+    AppAlert.confirm({
+      type: "warning",
+      title: "Clear All App Data?",
+      message:
+        "This removes calculation history, favorites, saved tool data, cached rates, and app preferences from this device. This cannot be undone.",
+      confirmText: "Clear All",
+      cancelText: "Cancel",
+      destructive: true,
+      onConfirm: async () => {
+        const outcome = await clearAllAppData({
+          onResetMemoryState: () => {
+            dataResetVersion.current += 1;
+            setHistory([]);
+            setFavoriteTools([]);
+            setSeedExpr("");
+            resetPreferences(false);
+          },
+        });
+        if (!outcome.success) {
+          return outcome.error ?? "Could not clear app data. Please try again.";
+        }
+        AppToast.success("All app data cleared");
+      },
+    });
+  }, [resetPreferences]);
 
   const renderHome = () => (
     <View style={styles.homeRoot}>
@@ -565,7 +599,12 @@ export default function CalcProApp() {
           />
         );
       case "Settings":
-        return <SettingsScreen onNavigate={navigateTo} />;
+        return (
+          <SettingsScreen
+            onNavigate={navigateTo}
+            onClearAllData={clearAllData}
+          />
+        );
       case "UnitConverter":
         return <UnitConverterScreen onNavigate={navigateTo} />;
       case "CurrencyConverter":

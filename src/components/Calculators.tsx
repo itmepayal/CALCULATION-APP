@@ -13,6 +13,7 @@ import { AngleMode, decimalToFraction, evaluateExpression, formatNumber } from "
 import {
   createStandardState,
   evaluateStandardExpression,
+  insertAnswerOperand,
   pressStandardKey,
   StandardCalculatorState,
   standardDisplay,
@@ -220,7 +221,7 @@ export function Calculators({
   const isSci = mode === "Scientific";
   const [expression, setExpression] = useState(() => initialExpression || "");
   const [result, setResult] = useState("0");
-  const [lastAns, setLastAns] = useState("0");
+  const [lastAns, setLastAns] = useState<string | null>(null);
   const [angleOverride, setAngleOverride] = useState<AngleMode | null>(null);
   const angleMode = angleOverride ?? defaultAngleMode;
   const [isSecond, setIsSecond] = useState(false);
@@ -395,6 +396,7 @@ export function Calculators({
       );
       if (outcome.limitReached) triggerHaptic("medium");
       if (outcome.state.error) triggerHaptic("error");
+      if (outcome.answerUnavailable) AppToast.info("No previous answer");
       standardStateRef.current = outcome.state;
       setStandardState(outcome.state);
       setExpression(outcome.state.expression);
@@ -472,17 +474,19 @@ export function Calculators({
     }
 
     if (key === "ANS") {
-      const ans = lastAns === "Error" ? "0" : lastAns;
-      if (justEvaluated) {
-        setExpression(ans);
-        setJustEvaluated(false);
-      } else {
-        setExpression((prev) => prev + ans);
+      if (lastAns === null) {
+        AppToast.info("No previous answer");
+        return;
       }
+      setExpression((prev) => insertAnswerOperand(prev, lastAns, justEvaluated));
+      setJustEvaluated(false);
+      setSciRepeatOp(null);
+      setSciRepeatOperand(null);
       return;
     }
 
     if (key === "=") {
+      if (!expression.trim() && !justEvaluated) return;
       try {
         if (justEvaluated && sciRepeatOp && sciRepeatOperand !== null) {
           const repeatedExpr = `${result}${sciRepeatOp}${sciRepeatOperand}`;

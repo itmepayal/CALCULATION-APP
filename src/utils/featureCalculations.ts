@@ -1,5 +1,18 @@
 import Decimal from "decimal.js";
 
+const CalculationDecimal = Decimal.clone({
+  precision: 50,
+  rounding: Decimal.ROUND_HALF_UP,
+});
+
+function finiteResult(value: Decimal, label: string): number {
+  const result = value.toNumber();
+  if (!Number.isFinite(result) || (!value.isZero() && result === 0)) {
+    throw new Error(`${label} is outside the supported numeric range.`);
+  }
+  return result;
+}
+
 export type PercentageMode =
   | "of"
   | "whatPercent"
@@ -13,15 +26,25 @@ export function calculatePercentage(
   second: number,
 ): number {
   if (![first, second].every(Number.isFinite)) throw new Error("Enter valid numbers.");
-  if (mode === "of") return (first * second) / 100;
-  if (mode === "whatPercent") {
-    if (second === 0) throw new Error("The total must be greater than zero.");
-    return (first / second) * 100;
+  if (!["of", "whatPercent", "increase", "decrease", "change"].includes(mode)) {
+    throw new Error("Choose a valid percentage calculation.");
   }
-  if (mode === "increase") return second + (second * first) / 100;
-  if (mode === "decrease") return second - (second * first) / 100;
-  if (first === 0) throw new Error("The starting value must not be zero.");
-  return ((second - first) / Math.abs(first)) * 100;
+  const a = new CalculationDecimal(first);
+  const b = new CalculationDecimal(second);
+  switch (mode) {
+    case "of":
+      return finiteResult(a.mul(b).div(100), "Percentage result");
+    case "whatPercent":
+      if (second === 0) throw new Error("The total must be greater than zero.");
+      return finiteResult(a.div(b).mul(100), "Percentage result");
+    case "increase":
+      return finiteResult(b.plus(b.mul(a).div(100)), "Percentage result");
+    case "decrease":
+      return finiteResult(b.minus(b.mul(a).div(100)), "Percentage result");
+    case "change":
+      if (first === 0) throw new Error("The starting value must not be zero.");
+      return finiteResult(b.minus(a).div(a.abs()).mul(100), "Percentage result");
+  }
 }
 
 export interface TipResult {
@@ -58,14 +81,19 @@ export function calculateTip(
   const tipPerPerson = tip.div(count);
   const totalPerPerson = total.div(count);
 
+  const tipAmount = finiteResult(tip, "Tip amount");
+  const totalBill = finiteResult(total, "Total bill");
+  const tipPerPersonValue = finiteResult(tipPerPerson, "Tip per person");
+  const totalPerPersonValue = finiteResult(totalPerPerson, "Total per person");
+
   return {
     billAmount,
     tipPercentage,
     people,
-    tipAmount: tip.toNumber(),
-    totalBill: total.toNumber(),
-    tipPerPerson: tipPerPerson.toNumber(),
-    totalPerPerson: totalPerPerson.toNumber(),
+    tipAmount,
+    totalBill,
+    tipPerPerson: tipPerPersonValue,
+    totalPerPerson: totalPerPersonValue,
   };
 }
 

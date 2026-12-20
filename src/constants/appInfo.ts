@@ -3,4 +3,4 @@ export const APP_NAME = "Calculation";
 export const PRIVACY_POLICY_URL =
   "https://YOUR-USERNAME.github.io/calculation-privacy/";
 export const SUPPORT_EMAIL = "your.email@example.com";
-export const POLICY_LAST_UPDATED = "December 18, 2026";
+export const POLICY_LAST_UPDATED = "December 20, 2026";
