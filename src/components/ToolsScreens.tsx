@@ -26,6 +26,7 @@ import {
 import { MOTION } from "@/constants/motion";
 import { FontFamily } from "@/constants/typography";
 import { useAppTheme } from "@/context/ThemeContext";
+import { UNIT_PREFS_KEY } from "@/utils/appDataManager";
 import {
   calculateAge,
   calculateBmi,
@@ -48,7 +49,6 @@ import {
   validateUnitInput,
 } from "@/utils/specialized";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { UNIT_PREFS_KEY } from "@/utils/appDataManager";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
@@ -1872,7 +1872,8 @@ export function PercentageTipScreen({
   ];
   const parseStrictFinite = (raw: string): number => {
     const trimmed = raw.trim();
-    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed)) return Number.NaN;
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed))
+      return Number.NaN;
     const parsed = Number(trimmed);
     return Number.isFinite(parsed) ? parsed : Number.NaN;
   };
@@ -2134,7 +2135,12 @@ export function BMICalculatorScreen({ onNavigate }: ToolScreenProps) {
 
   const parsedWeight = parseBmiInput(weight);
   const parsedHeight = parseBmiInput(height);
-  const parsedInches = heightUnit === "ft-in" ? (inches.trim() === "" ? Number.NaN : parseBmiInput(inches)) : 0;
+  const parsedInches =
+    heightUnit === "ft-in"
+      ? inches.trim() === ""
+        ? Number.NaN
+        : parseBmiInput(inches)
+      : 0;
 
   const validation = useMemo(
     () =>
@@ -2192,8 +2198,16 @@ export function BMICalculatorScreen({ onNavigate }: ToolScreenProps) {
   const toggleHeightUnit = (next: HeightUnit) => {
     if (next === heightUnit) return;
     const h = parseBmiInput(height);
-    const inc = heightUnit === "ft-in" ? (inches.trim() === "" ? Number.NaN : parseBmiInput(inches)) : 0;
-    if (!Number.isFinite(h) || (heightUnit === "ft-in" && !Number.isFinite(inc))) {
+    const inc =
+      heightUnit === "ft-in"
+        ? inches.trim() === ""
+          ? Number.NaN
+          : parseBmiInput(inches)
+        : 0;
+    if (
+      !Number.isFinite(h) ||
+      (heightUnit === "ft-in" && !Number.isFinite(inc))
+    ) {
       setHeight("");
       setInches("0");
       setHeightUnit(next);
@@ -2269,7 +2283,7 @@ export function BMICalculatorScreen({ onNavigate }: ToolScreenProps) {
               color={accentText}
             />
           }
-          subtitle="Adult screening only; not for ages under 18. BMI does not measure body fat or muscle mass."
+          subtitle="Adults only (18+). BMI isn't body fat."
         />
 
         <View style={styles.fieldGroup}>
@@ -2393,7 +2407,10 @@ export function AgeCalculatorScreen({ onNavigate }: ToolScreenProps) {
       month > 12 ||
       day < 1
     ) {
-      return { result: null, error: "Enter a valid date (year 1900 or later)." };
+      return {
+        result: null,
+        error: "Enter a valid date (year 1900 or later).",
+      };
     }
     const birth = new Date(year, month - 1, day);
     if (

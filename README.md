@@ -18,32 +18,32 @@ Calculation is a React Native and Expo app that brings a standard and scientific
 ## 📱 Application Screenshots
 
 <p align="center">
-  <img src="assets/screenshort/WhatsApp%20Image%202026-12-20%20at%2015.06.54.jpeg" width="200" alt="Calculation App Home Screen - Calculator and tool shortcuts" />
-  <img src="assets/screenshort/WhatsApp%20Image%202026-12-20%20at%2015.06.53.jpeg" width="200" alt="Standard Calculator - Everyday arithmetic operations" />
-  <img src="assets/screenshort/WhatsApp%20Image%202026-12-20%20at%2015.06.53%20%282%29.jpeg" width="200" alt="Scientific Calculator - Advanced mathematical functions" />
+  <img src="assets/screenshort/home-screen.jpeg" width="200" alt="Calculation app home screen with calculator and tool shortcuts" />
+  <img src="assets/screenshort/standard-calculator.jpeg" width="200" alt="Standard calculator screen" />
+  <img src="assets/screenshort/scientific-calculator.jpeg" width="200" alt="Scientific calculator screen" />
 </p>
 
 <p align="center">
-  <img src="assets/screenshort/WhatsApp%20Image%202026-12-20%20at%2015.06.51%20%281%29.jpeg" width="200" alt="Specialized Calculator Hub - Mathematics and geometry tools" />
-  <img src="assets/screenshort/WhatsApp%20Image%202026-12-20%20at%2015.06.51%20%282%29.jpeg" width="200" alt="More Tools - Additional calculator categories" />
-  <img src="assets/screenshort/WhatsApp%20Image%202026-12-20%20at%2015.06.51%20%283%29.jpeg" width="200" alt="Age Calculator - Age and date breakdown" />
+  <img src="assets/screenshort/specialized-hub.jpeg" width="200" alt="Specialized calculator hub with mathematics and geometry tools" />
+  <img src="assets/screenshort/more-tools-screen.jpeg" width="200" alt="More tools and calculator categories" />
+  <img src="assets/screenshort/age-calculator.jpeg" width="200" alt="Age calculator screen" />
 </p>
 
 <p align="center">
-  <img src="assets/screenshort/WhatsApp%20Image%202026-12-20%20at%2015.06.52%20%281%29.jpeg" width="200" alt="Loan Calculator - Loan amount, interest rate, and duration" />
-  <img src="assets/screenshort/WhatsApp%20Image%202026-12-20%20at%2015.06.52.jpeg" width="200" alt="Percentage Calculator - Percentage calculations" />
-  <img src="assets/screenshort/WhatsApp%20Image%202026-12-20%20at%2015.06.52%20%282%29.jpeg" width="200" alt="Unit Converter - Measurement conversion tools" />
+  <img src="assets/screenshort/loan-calculator.jpeg" width="200" alt="Loan calculator screen" />
+  <img src="assets/screenshort/percentage-calculator.jpeg" width="200" alt="Percentage calculator screen" />
+  <img src="assets/screenshort/tip-calculator.jpeg" width="200" alt="Tip calculator screen" />
 </p>
 
 <p align="center">
-  <img src="assets/screenshort/WhatsApp%20Image%202026-12-20%20at%2015.06.53%20%281%29.jpeg" width="200" alt="Graph Calculator - Mathematical function plotting" />
-  <img src="assets/screenshort/WhatsApp%20Image%202026-12-20%20at%2015.06.54.jpeg" width="200" alt="Currency Converter - USD to INR conversion" />
-  <img src="assets/screenshort/WhatsApp%20Image%202026-12-20%20at%2015.06.51.jpeg" width="200" alt="Settings - Appearance and calculator preferences" />
+  <img src="assets/screenshort/graph-calculator.jpeg" width="200" alt="Graph calculator plotting a function" />
+  <img src="assets/screenshort/bmi-calculator.jpeg" width="200" alt="BMI calculator screen" />
+  <img src="assets/screenshort/settings-screen.jpeg" width="200" alt="Settings for appearance and calculator preferences" />
 </p>
 
 <p align="center">
-  <img src="assets/screenshort/WhatsApp%20Image%202026-12-20%20at%2015.06.50.jpeg" width="200" alt="Calculation History - Saved mathematical expressions" />
-  <img src="assets/screenshort/WhatsApp%20Image%202026-12-20%20at%2015.06.50%20%281%29.jpeg" width="200" alt="Favorites - Saved calculator tools" />
+  <img src="assets/screenshort/history-screen.jpeg" width="200" alt="Calculation history screen" />
+  <img src="assets/screenshort/favorites-screen.jpeg" width="200" alt="Favorite calculator tools" />
 </p>
 
 ## Features
@@ -70,7 +70,6 @@ Calculation is a React Native and Expo app that brings a standard and scientific
 - Theme surface choices include dark, AMOLED, glass, light, and system, with configurable accent themes.
 - Settings for calculator sound, haptics, motion preferences, display precision, and text sizing.
 - Copy and share actions for supported calculations and results.
-- **Clear All App Data** in Settings removes app-owned local data.
 
 The app UI is currently English and has no app-wide language selector or localization system.
 
@@ -211,7 +210,7 @@ Production build and store release require valid signing credentials and the rel
 
 ## Privacy
 
-Calculation stores history and preferences locally with AsyncStorage. The currency converter requests rate and currency metadata from Frankfurter; no account, ads, or analytics SDK is configured in the inspected project. Read the [official Privacy Policy](https://github.com/itmepayal/CALCULATION-APP/blob/main/PRIVACY_POLICY.md) or view the local [HTML policy page](privacy-policy.html). For privacy questions, contact [itmepayalyadav@gmail.com](mailto:itmepayalyadav@gmail.com).
+Calculation stores history and preferences locally with AsyncStorage. The currency converter requests rate and currency metadata from Frankfurter; no account, ads, or analytics SDK is configured in the inspected project. Read the [official Privacy Policy](https://github.com/itmepayal/CALCULATION-APP/blob/main/PRIVACY_POLICY.md) or view the local [HTML policy page](privacy-policy.html). For privacy questions, contact [itme.payalyadav@gmail.com](mailto:itme.payalyadav@gmail.com).
 
 ## Contributing
 

@@ -1,7 +1,6 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
-import * as SplashScreen from "expo-splash-screen";
-import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import { FeedbackHost } from "@/components/ui/FeedbackHost";
+import { AnimationProvider } from "@/components/ui/animation";
+import { CalcThemeProvider, useAppTheme } from "@/context/ThemeContext";
 import {
   Saira_300Light,
   Saira_400Regular,
@@ -10,9 +9,10 @@ import {
   Saira_700Bold,
   useFonts,
 } from "@expo-google-fonts/saira";
-import { CalcThemeProvider, useAppTheme } from "@/context/ThemeContext";
-import { FeedbackHost } from "@/components/ui/FeedbackHost";
-import { AnimationProvider } from "@/components/ui/animation";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
+import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 

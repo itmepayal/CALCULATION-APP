@@ -808,7 +808,7 @@ const PRIVACY_SECTIONS: { title: string; body: string }[] = [
   },
   {
     title: "5. Data deletion",
-    body: "You can clear calculation history from the History tab. Use Clear All App Data in Settings to remove saved calculations, favorites, tool data, cached rates, and app preferences from this device.",
+    body: "You can delete individual calculation history entries from the History tab. The app does not currently provide an in-app option to erase all app-owned records or reset all preferences.",
   },
   {
     title: "6. Children",

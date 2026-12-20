@@ -5,7 +5,7 @@ import {
   AppToast,
   ThemedBottomSheet,
 } from "@/components/ui/FeedbackHost";
-import { AppSwitch, EmptyState, IconButton } from "@/components/ui/Primitives";
+import { AppSwitch, EmptyState } from "@/components/ui/Primitives";
 import { AnimatedPressable as Pressable } from "@/components/ui/AnimatedPressable";
 import { AnimatedListItem } from "@/components/ui/animation/AnimatedListItem";
 import { PRIVACY_POLICY_URL } from "@/constants/appInfo";
@@ -86,7 +86,6 @@ export function HistoryScreen({
   onDeleteEntry,
   onSelectExpression,
   onOpenTool,
-  onClearHistory,
   onBack,
 }: {
   mode: "History" | "Favorites";
@@ -98,7 +97,6 @@ export function HistoryScreen({
   onDeleteEntry: (id: string) => void;
   onSelectExpression: (expr: string, category?: string) => void;
   onOpenTool?: (id: ScreenId) => void;
-  onClearHistory: () => void;
   onBack?: () => void;
 }) {
   const { accent, accentConfig, theme, fontScale, precision, triggerHaptic } = useAppTheme();
@@ -281,15 +279,6 @@ export function HistoryScreen({
         <ScreenHeader
           title={mode === "Favorites" ? "Favorites" : "History"}
           onBack={onBack ?? (() => {})}
-          rightSlot={
-            mode === "History" && history.length > 0 ? (
-              <IconButton
-                icon="trash-outline"
-                onPress={onClearHistory}
-                accessibilityLabel="Clear all history"
-              />
-            ) : undefined
-          }
         />
 
         {mode === "History" && (
@@ -369,11 +358,9 @@ export function HistoryScreen({
       favoriteTools,
       fontScale,
       gradients.iconContainer,
-      history.length,
       items.length,
       mode,
       onBack,
-      onClearHistory,
       onOpenTool,
       onToggleFavoriteTool,
       theme.accentSoftBorder,
@@ -665,10 +652,8 @@ function SettingsRow({
 
 export function SettingsScreen({
   onNavigate,
-  onClearAllData,
 }: {
   onNavigate: (s: ScreenId) => void;
-  onClearAllData: () => void;
 }) {
   const {
     accent,
@@ -933,25 +918,6 @@ export function SettingsScreen({
             }
           />
         ))}
-      </View>
-
-      <Text style={[styles.groupTitle, { color: theme.textMuted }]}>DATA</Text>
-      <View
-        style={[
-          styles.groupCard,
-          { backgroundColor: theme.card, borderColor: theme.border },
-          !theme.isDark && Shadows.card,
-        ]}
-      >
-        <SettingsRow
-          icon="trash-outline"
-          label="Clear All App Data"
-          isLast
-          onPress={onClearAllData}
-          trailing={
-            <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
-          }
-        />
       </View>
 
       {/* Settings Picker Bottom Sheet */}

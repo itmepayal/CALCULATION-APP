@@ -35,7 +35,6 @@ import {
   type ScreenTransitionType,
 } from "@/components/ui/animation";
 import { DramaticIcon3D, TactilePressable3D } from "@/components/ui/Dramatic3D";
-import { AppAlert, AppToast } from "@/components/ui/FeedbackHost";
 import {
   getThemeGradients,
   HistoryItem,
@@ -47,11 +46,7 @@ import {
 } from "@/constants/calc-theme";
 import { FontFamily } from "@/constants/typography";
 import { useAppTheme } from "@/context/ThemeContext";
-import {
-  clearAllAppData,
-  FAVORITE_TOOLS_KEY,
-  HISTORY_STORAGE_KEY,
-} from "@/utils/appDataManager";
+import { FAVORITE_TOOLS_KEY, HISTORY_STORAGE_KEY } from "@/utils/appDataManager";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
@@ -141,7 +136,6 @@ export default function CalcProApp() {
     accentConfig,
     theme,
     triggerHaptic,
-    resetPreferences,
   } = useAppTheme();
   const gradients = getThemeGradients(theme, accentConfig);
   const [showSplash, setShowSplash] = useState(true);
@@ -152,7 +146,6 @@ export default function CalcProApp() {
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [favoriteTools, setFavoriteTools] = useState<ScreenId[]>([]);
   const [seedExpr, setSeedExpr] = useState("");
-  const dataResetVersion = useRef(0);
 
   const navigateTo = useCallback((next: ScreenId) => {
     setScreen((prev) => {
@@ -203,10 +196,8 @@ export default function CalcProApp() {
   }, [goBack, screen]);
 
   useEffect(() => {
-    const version = dataResetVersion.current;
     AsyncStorage.getItem(HISTORY_STORAGE_KEY)
       .then((raw) => {
-        if (version !== dataResetVersion.current) return;
         if (!raw) return;
         const parsed = JSON.parse(raw) as HistoryItem[];
         if (Array.isArray(parsed)) setHistory(parsed);
@@ -215,10 +206,8 @@ export default function CalcProApp() {
   }, []);
 
   useEffect(() => {
-    const version = dataResetVersion.current;
     AsyncStorage.getItem(FAVORITE_TOOLS_KEY)
       .then((raw) => {
-        if (version !== dataResetVersion.current) return;
         if (!raw) return;
         const parsed = JSON.parse(raw) as ScreenId[];
         if (Array.isArray(parsed)) setFavoriteTools(parsed);
@@ -302,48 +291,6 @@ export default function CalcProApp() {
     },
     [updateHistory],
   );
-
-  const clearHistory = useCallback(() => {
-    AppAlert.confirm({
-      type: "warning",
-      title: "Clear History?",
-      message: "Remove all saved calculations? This action cannot be undone.",
-      confirmText: "Clear",
-      cancelText: "Cancel",
-      destructive: true,
-      onConfirm: () => {
-        updateHistory(() => []);
-        AppToast.success("Calculation history cleared");
-      },
-    });
-  }, [updateHistory]);
-
-  const clearAllData = useCallback(() => {
-    AppAlert.confirm({
-      type: "warning",
-      title: "Clear All App Data?",
-      message:
-        "This removes calculation history, favorites, saved tool data, cached rates, and app preferences from this device. This cannot be undone.",
-      confirmText: "Clear All",
-      cancelText: "Cancel",
-      destructive: true,
-      onConfirm: async () => {
-        const outcome = await clearAllAppData({
-          onResetMemoryState: () => {
-            dataResetVersion.current += 1;
-            setHistory([]);
-            setFavoriteTools([]);
-            setSeedExpr("");
-            resetPreferences(false);
-          },
-        });
-        if (!outcome.success) {
-          return outcome.error ?? "Could not clear app data. Please try again.";
-        }
-        AppToast.success("All app data cleared");
-      },
-    });
-  }, [resetPreferences]);
 
   const renderHome = () => (
     <View style={styles.homeRoot}>
@@ -589,20 +536,20 @@ export default function CalcProApp() {
             onDeleteEntry={deleteEntry}
             onSelectExpression={(expr, category) => {
               setSeedExpr(expr);
-              navigateTo(category === "Scientific" ? "Scientific" : "Calculator");
+              navigateTo(
+                category === "Scientific" ? "Scientific" : "Calculator",
+              );
             }}
             onOpenTool={(toolId) => {
               setSeedExpr("");
               navigateTo(toolId);
             }}
-            onClearHistory={clearHistory}
           />
         );
       case "Settings":
         return (
           <SettingsScreen
             onNavigate={navigateTo}
-            onClearAllData={clearAllData}
           />
         );
       case "UnitConverter":

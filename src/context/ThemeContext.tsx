@@ -111,7 +111,6 @@ interface ThemeContextValue {
   cyclePrecision: () => void;
   setDefaultAngleMode: (mode: AngleMode) => void;
   setSciLayout: (layout: SciLayoutMode) => void;
-  resetPreferences: (persist?: boolean) => void;
   triggerHaptic: (style?: "light" | "medium" | "error") => void;
   triggerSound: () => void;
 }
@@ -323,16 +322,6 @@ export function CalcThemeProvider({
     [updatePrefs],
   );
 
-  const resetPreferences = useCallback((persist = true) => {
-    setPrefs(DEFAULT_PREFS);
-    setMemoryValue("0");
-    if (persist) {
-      AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_PREFS)).catch(
-        () => {},
-      );
-    }
-  }, []);
-
   const triggerHaptic = useCallback(
     (style: "light" | "medium" | "error" = "light") => {
       if (!prefs.hapticEnabled || Platform.OS === "web") return;
@@ -407,7 +396,6 @@ export function CalcThemeProvider({
       cyclePrecision,
       setDefaultAngleMode,
       setSciLayout,
-      resetPreferences,
       triggerHaptic,
       triggerSound,
     };
@@ -431,7 +419,6 @@ export function CalcThemeProvider({
     setSciLayout,
     setSoundEnabled,
     setThemeMode,
-    resetPreferences,
     triggerHaptic,
     triggerSound,
   ]);

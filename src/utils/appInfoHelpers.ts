@@ -46,7 +46,7 @@ export function isValidSupportEmail(email: string | null | undefined): boolean {
   if (
     !trimmed ||
     trimmed.includes("example.com") ||
-    trimmed.includes("your.email")
+    /^your(?:\.|@)/.test(trimmed)
   ) {
     return false;
   }

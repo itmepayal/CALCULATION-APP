@@ -46,7 +46,7 @@ The App’s code does not sell user information or share local calculation histo
 
 ## 8. Retention and deletion
 
-Local records remain on the device until you clear them, remove the App’s data, or uninstall the App. You can clear calculation history from the History screen. **Clear All App Data** in Settings removes the App’s registered storage keys and resets in-memory preferences. App deletion does not control records that may have been copied, shared with another app, backed up by device/platform settings, or processed by an external service.
+Local records remain on the device until you delete an individual history entry or uninstall the App. You can delete individual calculation history entries from the History screen. The App does not currently provide an in-app option to erase all App-owned records or reset all preferences. Uninstalling the App removes its local app storage; it does not control records that may have been copied, shared with another app, backed up by device/platform settings, or processed by an external service.
 
 The App has no account and no App-operated server-side user records, so account deletion is not applicable. The App cannot delete information held by Android, Google Play, the clipboard, a share recipient, or an external provider.
 
@@ -60,7 +60,7 @@ The App is a general-purpose calculator and is not described in this project as 
 
 ## 11. Your choices and requests
 
-You can use the App without creating an account. You can review and clear calculation history, and use Clear All App Data to remove App-owned local records. The App does not provide an account portal or a server-side personal-data access/correction process because no account or App-operated user database is configured.
+You can use the App without creating an account and delete individual calculation history entries. The App does not provide an in-app option to erase all App-owned local records, an account portal, or a server-side personal-data access/correction process because no account or App-operated user database is configured.
 
 For questions or requests about this policy, contact the developer using the email address below.
 
@@ -70,6 +70,6 @@ This Policy may be updated when the App or its data practices change. The curren
 
 ## 13. Contact
 
-For questions about this policy, contact the developer at [itmepayalyadav@gmail.com](mailto:itmepayalyadav@gmail.com).
+For questions about this policy, contact the developer at [itme.payalyadav@gmail.com](mailto:itme.payalyadav@gmail.com).
 
 - **Official Privacy Policy URL:** [https://github.com/itmepayal/CALCULATION-APP/blob/main/PRIVACY_POLICY.md](https://github.com/itmepayal/CALCULATION-APP/blob/main/PRIVACY_POLICY.md)
